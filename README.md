@@ -22,7 +22,7 @@ The native fork retains its connection to the upstream. Original issues, pull re
 - [Upstream releases](https://github.com/payloadcms/payload/releases)
 - [Upstream security](https://github.com/payloadcms/payload/security)
 - [Upstream actions](https://github.com/payloadcms/payload/actions)
-- [Version-matched documentation and skills](https://github.com/payloadcms/payload/tree/main/docs)
+- [Upstream documentation (main; select the matching release for implementation)](https://github.com/payloadcms/payload/tree/main/docs)
 
 ## Extension and upgrade policy
 
@@ -44,4 +44,4 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 Repository and documentation only. No application scaffold, database, infrastructure, production deployment, or new paid services have been chosen. Add the minimum real application structure once the first use case and deployment target are defined.
 
-For coding-agent instructions, see [AGENTS.md](AGENTS.md).
+For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
