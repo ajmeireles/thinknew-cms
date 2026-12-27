@@ -6,4 +6,4 @@
 - If a core change appears necessary, document the failing use case and alternatives before implementation. Keep proprietary changes private.
 - Do not use Payload Local API with elevated access accidentally: explicitly use `overrideAccess: false` for operations that must enforce a caller's permissions, with the appropriate user/request context.
 - Verify changes with targeted tests, lint and type checks available in the project; report any unrun checks and limitations. No automatic production deployment or real-data migrations without explicit approval.
-- Never commit secrets, customer data or proprietary code to the public core.
+- Never commit secrets, customer data or proprietary code to either public repository.

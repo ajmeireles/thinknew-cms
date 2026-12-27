@@ -1,6 +1,6 @@
 # ThinkNew CMS
 
-Private product repository for CMS applications and ThinkNew-specific extensions built on Payload CMS.
+Public repository for CMS applications and reusable, non-confidential ThinkNew extensions built on Payload CMS.
 
 ## Repositories
 
@@ -8,8 +8,7 @@ Private product repository for CMS applications and ThinkNew-specific extensions
 | --- | --- |
 | [Payload CMS](https://github.com/payloadcms/payload) | Canonical upstream |
 | [thinknew-cms-core](https://github.com/ajmeireles/thinknew-cms-core) | Public, native GitHub fork for tracking upstream and, only when justified, upstream-compatible core changes |
-| [thinknew-cms-backup](https://github.com/ajmeireles/thinknew-cms-backup) | Private, archived initial clone; retains its original repository ID, existing PR and history |
-| [thinknew-cms](https://github.com/ajmeireles/thinknew-cms) | Private product, application configuration and proprietary capabilities |
+| [thinknew-cms](https://github.com/ajmeireles/thinknew-cms) | Public product foundation and reusable, non-confidential extensions |
 
 ## Preservation checkpoint — 2026-12-27
 
@@ -28,11 +27,18 @@ The native fork retains its connection to the upstream. Original issues, pull re
 ## Extension and upgrade policy
 
 1. Prefer official, version-pinned Payload packages and supported hooks, plugins, custom fields, components, endpoints and configuration.
-2. Keep private product features here; do not put proprietary code, credentials or customer data in the public core.
+2. Keep confidential features, credentials, production configuration and customer data out of both public repositories. Use a separate private repository if a confidential extension is needed.
 3. Modify the core only for a documented need that cannot be met through supported extension points. Keep any generic core change on a separate branch, traceable to an upstream version. Keep proprietary core changes private if ever required.
 4. Keep core `main` aligned with upstream. Review incoming releases and security notices; synchronize deliberately and compare refs. Do not automatically deploy upstream commits.
 5. Upgrade the product separately: review changes and migration notes, pin compatible package versions, test on a non-production environment, validate database migration/backup and rollback before promotion.
 6. The preserved core baseline contains Payload v4.0.0-beta.15; this is not a production approval. Select a supported stable release when implementing the product.
+
+## Repository governance
+
+- Product `main`: pull requests required, conversations resolved, branch deletion and force pushes blocked. Independent approval count is currently zero because the project has a single owner; add independent review and required CI checks when available.
+- Core `main`: deletion and force pushes blocked; preserve fast-forward synchronization with upstream. Do not merge routine automated dependency changes directly into the mirror.
+- Keep inherited upstream publishing and deployment workflows inactive unless individually audited. Do not enable paid features or AI-credit-consuming automation without explicit approval.
+- Both repositories use GitHub vulnerability alerts and secret protection. Configuration is not evidence that the first scan has finished.
 
 ## Current status
 
