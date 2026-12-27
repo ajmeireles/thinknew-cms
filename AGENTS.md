@@ -11,5 +11,4 @@
 ## Shared engineering and continuity
 
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) and recover [docs/STATUS.md](docs/STATUS.md) before starting work. Verify the actual Git revision and task scope.
-- Keep canonical rules independent of model, agent and provider. Tool-specific configuration must reference these rules rather than duplicate them.
-- Before ending a session, persist the checkpoint and evidence links as described in STATUS.md. Do not rely on conversation history or claim unverified results.
+- Use the handoff procedure in [docs/STATUS.md](docs/STATUS.md) at the end of each session.
