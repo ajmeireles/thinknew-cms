@@ -13,3 +13,9 @@ Use the [Payload contribution guide](https://github.com/payloadcms/payload/blob/
 GitHub issues and pull requests track tasks and changes; link them instead of duplicating their contents. Human and AI contributors follow the same acceptance criteria. No provider-specific instructions should duplicate canonical rules. Add tool-specific adapters only when needed. No paid automation or production deployment without approval.
 
 See [validation](docs/VALIDATION.md) for evidence requirements and [architecture](docs/ARCHITECTURE.md) for upstream boundaries.
+
+## Research and publication conventions
+
+Prefer Payload CMS as the first research reference for product functionality, architecture, extensibility and engineering practices. Consult its version-matched documentation, source code, skills, tests, examples and community knowledge as appropriate. Other sources may be consulted directly when the nature of the question warrants it, when Payload sources are insufficient, or when independent verification is needed. Investigate existing solutions before creating new ones and justify new implementations.
+
+Publish all repository documentation, issues, pull requests, commit messages and other project communications on GitHub in English. This convention does not restrict application localization or private conversations.
