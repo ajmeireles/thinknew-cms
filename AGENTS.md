@@ -7,3 +7,8 @@
 - Do not use Payload Local API with elevated access accidentally: explicitly use `overrideAccess: false` for operations that must enforce a caller's permissions, with the appropriate user/request context.
 - Verify changes with targeted tests, lint and type checks available in the project; report any unrun checks and limitations. No automatic production deployment or real-data migrations without explicit approval.
 - Never commit secrets, customer data or proprietary code to either public repository.
+
+## Shared engineering and continuity
+
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) and recover [docs/STATUS.md](docs/STATUS.md) before starting work. Verify the actual Git revision and task scope.
+- Use the handoff procedure in [docs/STATUS.md](docs/STATUS.md) at the end of each session.
