@@ -22,3 +22,42 @@ Continuity acceptance: a fresh agent without the previous conversation must reco
 - Report-based assessment: context recovery, bounded research task, agreement on recommendation and reported scope compliance: PASS (preliminary). Both recommended Payload 3.97.0 and Blank, conditional on compatibility and functional scope. ChatGPT additionally inspected version-pinned manifests and recommended Website as a reuse reference. Copilot relied partly on main and older documentation; version-specific compatibility remained open.
 - Supporting references: [release v3.97.0](https://github.com/payloadcms/payload/releases/tag/v3.97.0), [Blank manifest](https://github.com/payloadcms/payload/blob/v3.97.0/templates/blank/package.json), [Website template](https://github.com/payloadcms/payload/tree/v3.97.0/templates/website). Coordinator inspected the Blank manifests at v3.97.0 and main; they differ, and the tagged source uses workspace dependencies. Verify the official generator and published dependencies before scaffolding.
 - Technical memory isolation, independent reproduction of tool traces, code modification, installation, build and runtime tests: NOT TESTED. This is not a full continuity qualification or an approval of the product baseline.
+
+## Official Website baseline — 2026-12-27
+
+Environment: macOS ARM64, Node.js 24.24.0, pnpm 11.28.6,
+Payload 3.97.0, Next.js 16.4.6, React 19.2.9,
+PostgreSQL 17 in Docker.
+
+Base revision: 51359d75971e6a881f7e3ec6072403cd12de93cc.
+Task branch: feat/official-website-baseline.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Official Website generator | PASS | Version 3.97.0 |
+| Frozen dependency installation | PASS | pnpm 11.28.6 |
+| PostgreSQL readiness | PASS | pg_isready |
+| Administrator creation | PASS | Local registration |
+| Demo data seeding | PASS | Successful seed |
+| TypeScript | PASS | tsc --noEmit |
+| ESLint | FAIL | 5 errors, 4 warnings |
+| Integration tests | PASS | 1 test |
+| Frontend E2E | PASS | 1 test |
+| Admin E2E | PASS | 3 tests |
+| Test user cleanup | PASS | SQL count: 0 |
+| Production build | PASS | next build and sitemap |
+| Production-mode HTTP smoke test | PASS | /, /admin, /api/posts: HTTP 200 |
+| Generated file exclusions | PASS | git check-ignore |
+| Template comparison | PASS | No functional source changes identified |
+
+ESLint configuration was adapted to native flat configuration.
+Remaining findings concern React hooks and unused variables.
+No lint rules were disabled.
+
+Evidence: user-supplied local terminal outputs reviewed during
+the coordinating session. Original logs are not archived here.
+
+Limitations: tests used the local development database.
+Independent clean-room reproduction, CI qualification,
+production security, migrations, deployment and full continuity
+qualification remain NOT TESTED.

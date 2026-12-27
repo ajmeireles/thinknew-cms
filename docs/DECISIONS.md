@@ -11,4 +11,9 @@ Record durable decisions once, with rationale and links to supporting evidence o
 | D005 | Adopt Payload engineering conventions incrementally | Reuse existing skills, checks and documentation rather than duplicate infrastructure; see [CONTRIBUTING.md](../CONTRIBUTING.md). |
 | D006 | Use repository-based continuity initially | Avoid dependence on chat history and speculative persistence infrastructure. |
 
-Open decisions: product license, stable Payload version, application template, database, hosting and first functional scope. No production approval is implied.
+| D007 | Payload CMS 3.97.0 and official Website template | Establish a functional baseline using official components without functional customization. |
+| D008 | Integrated backend, admin panel and frontend initially | Validate the native architecture before considering separation. |
+| D009 | PostgreSQL 17 in local Docker | Use the official PostgreSQL adapter without additional infrastructure services. |
+| D010 | Pin pnpm 11.28.6 and preserve the lockfile | Ensure reproducible dependency installation. |
+
+Open decisions: product license, business-specific requirements, production database and storage, hosting and deployment architecture. No production approval is implied.

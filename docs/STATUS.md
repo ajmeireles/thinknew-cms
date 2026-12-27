@@ -1,16 +1,21 @@
 # Current checkpoint
 
-Date: 2026-12-27. Scope: documentation foundation only.
+Date: 2026-12-27.
+Scope: official Website application baseline.
 
-- Product baseline before this increment: main at f20694187ce8346348b4ce526f2053e3b9d949b6 (PR #1).
-- Core preservation reference: c3bb921197a77055b2870b1f63206c935adb3893. See README.md; do not assume the live upstream head is unchanged.
-- Engineering foundation merged in [PR #2](https://github.com/ajmeireles/thinknew-cms/pull/2) at 61400fea17e1017514edd25e97b7e15918567a95. Verify the current Git revision before resuming.
-- Context recovery: PASS on review of user-supplied ChatGPT and Copilot reports against the foundation revision. Both recovered scope, architecture, decisions, restrictions and next action. Reports are not independently reproduced here; technical memory isolation remains NOT TESTED.
-- No application scaffold or product CI qualification yet. No production deployment approved.
-- Existing local clone of the old product repository may still point to the reused product URL while containing core history. Verify and correct its remote to thinknew-cms-core before any push; use a separate product checkout.
-- Bounded read-only research task: preliminary PASS on review of both agents' reports; see [VALIDATION.md](VALIDATION.md). Payload 3.97.0 and Blank are recommendations, not approved product choices.
-- Next action: inspect and align local Git checkouts before any push. Then confirm first functional scope, database choice, official generator and version-specific compatibility before scaffolding.
-- Pending: product license, first functional requirements, database/hosting selection, durable test evidence and full continuity qualification.
+- Previous merged baseline: 51359d75971e6a881f7e3ec6072403cd12de93cc (PR #3).
+- Task branch: feat/official-website-baseline.
+- Local core and product checkouts separated and remotes corrected.
+- Payload 3.97.0 Website template installed with PostgreSQL 17.
+- Backend, admin panel and frontend operational locally.
+- Dependency installation, TypeScript, integration tests, E2E tests, build and HTTP smoke tests passed.
+- ESLint remains FAIL: 5 errors and 4 warnings.
+- No functional customization or core modifications.
+- Decisions and validation results recorded in the corresponding project documents.
+- Preliminary continuity assessment passed; full qualification remains pending.
+- Next action: review the complete baseline diff, commit, push and submit a pull request.
+- Pending: ESLint remediation, CI qualification, product license, business requirements and full continuity qualification.
+- No production deployment or paid services approved.
 
 ## Handoff procedure
 

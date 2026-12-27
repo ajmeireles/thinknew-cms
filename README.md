@@ -42,6 +42,27 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Repository and documentation only. No application scaffold, database, infrastructure, production deployment, or new paid services have been chosen. Add the minimum real application structure once the first use case and deployment target are defined.
+Official Website application baseline installed and locally tested with PostgreSQL 17. ESLint findings remain unresolved. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
+
+## Local development
+
+Prerequisites: compatible Node.js (tested with 24.24.0), Corepack and Docker.
+
+1. Copy `.env.example` to `.env`.
+2. Replace all secret placeholders with independently generated secrets.
+   Use the same database password in POSTGRES_PASSWORD and DATABASE_URL.
+3. Start PostgreSQL:
+   `docker compose -p thinknew-cms -f compose.local.yml up -d`
+4. Install dependencies:
+   `corepack pnpm@11.28.6 install --frozen-lockfile`
+5. Start the application:
+   `corepack pnpm@11.28.6 dev --hostname 127.0.0.1`
+6. Open http://localhost:3000/admin and create the first administrator.
+
+The public frontend is available at http://localhost:3000.
+Demo seeding is optional and must only be used with disposable data.
+
+Never commit `.env` or expose the local development services publicly.
+See [validation results](docs/VALIDATION.md) for known limitations.
