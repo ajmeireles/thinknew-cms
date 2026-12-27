@@ -1,17 +1,87 @@
-import { test, expect, Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 
-test.describe('Frontend', () => {
-  let page: Page
+const hydrationMismatchPattern =
+  /hydration|did not match|server rendered html|server rendered/i
 
-  test.beforeAll(async ({ browser }, testInfo) => {
-    const context = await browser.newContext()
-    page = await context.newPage()
-  })
-
+test.describe('Frontend Header', () => {
   test('can load homepage', async ({ page }) => {
     await page.goto('http://localhost:3000')
     await expect(page).toHaveTitle(/Payload Website Template/)
     const heading = page.locator('h1').first()
     await expect(heading).toHaveText('Payload Website Template')
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const route of [
+      { path: '/posts/digital-horizons', headerTheme: 'dark' },
+      { path: '/posts', headerTheme: 'light' },
+    ]) {
+      test(`cold-load ${theme} preference on ${route.path}`, async ({
+        page,
+        request,
+      }) => {
+        const hydrationMessages: string[] = []
+
+        page.on('console', (message) => {
+          if (hydrationMismatchPattern.test(message.text())) {
+            hydrationMessages.push(message.text())
+          }
+        })
+        page.on('pageerror', (error) => {
+          if (hydrationMismatchPattern.test(error.message)) {
+            hydrationMessages.push(error.message)
+          }
+        })
+
+        await page.addInitScript((savedTheme) => {
+          window.localStorage.setItem('payload-theme', savedTheme)
+        }, theme)
+
+        const response = await request.get(`http://localhost:3000${route.path}`)
+        expect(response.ok()).toBe(true)
+
+        const serverHtml = await response.text()
+        const serverHeader = serverHtml.match(/<header\b[^>]*>/i)?.[0]
+        expect(serverHeader).toBeDefined()
+        expect(serverHeader).not.toContain('data-theme')
+
+        await page.goto(`http://localhost:3000${route.path}`)
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await expect(page.locator('header').first()).toHaveAttribute(
+          'data-theme',
+          route.headerTheme,
+        )
+        expect(hydrationMessages).toEqual([])
+      })
+    }
+  }
+
+  test('navigates between dark post and light posts pages', async ({ page }) => {
+    await page.goto('http://localhost:3000/posts/digital-horizons')
+    await expect(page.locator('header').first()).toHaveAttribute('data-theme', 'dark')
+
+    await page.evaluate(() => {
+      document.documentElement.dataset.navigationMarker = 'unchanged'
+    })
+
+    await page.getByRole('link', { name: 'Posts', exact: true }).click()
+    await expect(page).toHaveURL('http://localhost:3000/posts')
+    await expect(page.locator('header').first()).toHaveAttribute('data-theme', 'light')
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.navigationMarker))
+      .toBe('unchanged')
+
+    await page.evaluate(() => {
+      document.documentElement.dataset.navigationMarker = 'unchanged'
+    })
+    await page
+      .getByRole('link', { name: 'Digital Horizons: A Glimpse into Tomorrow', exact: true })
+      .click()
+    await expect(page).toHaveURL('http://localhost:3000/posts/digital-horizons')
+    await expect(page.locator('header').first()).toHaveAttribute('data-theme', 'dark')
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.navigationMarker))
+      .toBe('unchanged')
   })
 })
