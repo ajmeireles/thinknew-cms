@@ -61,3 +61,18 @@ Limitations: tests used the local development database.
 Independent clean-room reproduction, CI qualification,
 production security, migrations, deployment and full continuity
 qualification remain NOT TESTED.
+
+## Issue #5 — Clickable-card ref correction
+
+- Date: 2026-12-27
+- Base revision: 055a39e7fd90a5fa54b22194cf338458964f3f77
+- Implementation: GitHub Copilot Agent, bounded two-file change.
+- Diff review: PASS.
+- TypeScript: PASS.
+- Targeted ESLint: PASS.
+- Global ESLint: FAIL (3 errors, 4 warnings remaining).
+- Manual card navigation, title click and Cmd-click: PASS.
+- Existing frontend E2E: PASS (1/1).
+- Diff whitespace check: PASS.
+- Evidence: reviewed terminal output and user-confirmed manual tests.
+- Automated card-specific regression tests: NOT TESTED.
