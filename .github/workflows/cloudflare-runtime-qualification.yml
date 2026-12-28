@@ -77,7 +77,7 @@ jobs:
         run: |
           printf '%s\n' "import { defineCloudflareConfig } from '@opennextjs/cloudflare/config'" "export default defineCloudflareConfig({})" > open-next.config.ts
           cat > wrangler.jsonc <<'JSON'
-          {"name":"thinknew-cms-ci-only","main":".open-next/worker.js","compatibility_date":"2025-08-15","compatibility_flags":["nodejs_compat","global_fetch_strictly_public"],"assets":{"directory":".open-next/assets","binding":"ASSETS"}}
+          {"name":"thinknew-cms-ci-only","main":".open-next/worker.js","compatibility_date":"2025-08-15","compatibility_flags":["nodejs_compat","global_fetch_strictly_public"],"assets":{"directory":".open-next/assets","binding":"ASSETS"},"r2_buckets":[{"binding":"R2","bucket_name":"cms-ci-only"}]}
           JSON
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package.json","utf8")); p.scripts.build="cross-env NODE_OPTIONS=--max-old-space-size=8000 next build --webpack"; fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
       - name: Initialize disposable database using existing integration suite
@@ -95,6 +95,15 @@ jobs:
           sed -i '/    pool: {/a\      maxUses: 1,' src/payload.config.ts
 
           node --import tsx --input-type=module -e 'import {getPayload} from "payload"; import config from "./src/payload.config.ts"; import {randomBytes} from "node:crypto"; import fs from "node:fs"; const p=await getPayload({config}); const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); await p.create({collection:"users",data:{email,password}}); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600}); await p.destroy();'
+          pnpm add --save-exact @payloadcms/storage-r2@3.97.0
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const p='src/payload.config.ts'
+          let s=fs.readFileSync(p,'utf8')
+          s="import { r2Storage } from '@payloadcms/storage-r2'\nimport { getCloudflareContext } from '@opennextjs/cloudflare'\n"+s
+          s=s.replace('  plugins,', "  plugins: [...plugins, r2Storage({ bucket: new Proxy({} as Parameters<typeof r2Storage>[0]['bucket'], { get(_target, key) { return async (...args: unknown[]) => { const { env } = await getCloudflareContext({ async: true }); const bucket = (env as unknown as { R2: Record<PropertyKey, (...args: unknown[]) => unknown> }).R2; return bucket[key](...args) } } }), collections: { media: true } })],")
+          fs.writeFileSync(p,s)
+          JS
           pnpm exec payload generate:types
           git diff -- src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts
           pnpm exec tsc --noEmit
@@ -166,6 +175,19 @@ jobs:
             assert.ok(html?.includes('Worker published'),'Independent frontend must render published content')
           } finally {independent.kill()}
 
+          const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')
+          const form=new FormData()
+          form.append('file',new Blob([bytes],{type:'image/png'}),'worker-ci.png')
+          form.append('_payload',JSON.stringify({alt:'Synthetic CI image'}))
+          const upload=await fetch(base+'/api/media',{method:'POST',headers:{Authorization:'JWT '+token},body:form,signal:AbortSignal.timeout(30000)})
+          console.log('Media upload',upload.status)
+          assert.ok(upload.ok)
+          const media=(await upload.json()).doc
+          const image=await fetch(new URL(media.url,base),{signal:AbortSignal.timeout(30000)})
+          assert.equal(image.status,200)
+          assert.deepEqual(Buffer.from(await image.arrayBuffer()),bytes)
+          await call('/api/media/'+media.id,'DELETE',undefined,token)
+          console.log('R2 media upload, byte readback and deletion PASS')
           await call('/api/pages/'+id,'DELETE',undefined,token)
           assert.equal((await call(query)).docs.length,0)
           JS
