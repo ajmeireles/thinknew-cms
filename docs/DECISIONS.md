@@ -24,3 +24,5 @@ Record durable decisions once, with rationale and links to supporting evidence o
 Open decisions: product license, business-specific requirements, production database and storage, hosting and deployment architecture. No production approval is implied.
 
 - D015 — PO strategic reorientation: close bounded technology qualification and prioritize functional product milestones A–E under SSBT. Risk-based audit triage in STATUS.md; roadmap in PROJECT.md. Local single-operator synthetic demonstration first, no public exposure or production approval. Deferred findings must be reassessed at scope transitions. Existing gates and authorization boundaries remain intact.
+
+- D016 — Select native REST for independent public frontend and official version-pinned multi-tenant plugin as D qualification candidate. C design/local demonstration closed; external hosting NOT TESTED. See ARCHITECTURE.md and VALIDATION.md. Shared database is a PoC choice, not production approval.
