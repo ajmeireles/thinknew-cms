@@ -13,7 +13,14 @@ const NEXT_PUBLIC_SERVER_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
 
 const nextConfig: NextConfig = {
   // Optional packaging qualification; normal local and CI builds remain unchanged.
-  output: process.env.THINKNEW_STANDALONE_CHECK === 'true' ? 'standalone' : undefined,
+  ...(process.env.THINKNEW_STANDALONE_CHECK === 'true'
+    ? {
+        output: 'standalone' as const,
+        outputFileTracingIncludes: {
+          '/next/seed': ['./src/endpoints/seed/*.webp'],
+        },
+      }
+    : {}),
   // Temporarily required on Windows until Next.js fixes Turbopack Sass resolution.
   // See: https://github.com/vercel/next.js/issues/86431
   sassOptions: {
