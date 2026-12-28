@@ -16,4 +16,9 @@ Record durable decisions once, with rationale and links to supporting evidence o
 | D009 | PostgreSQL 17 in local Docker | Use the official PostgreSQL adapter without additional infrastructure services. |
 | D010 | Pin pnpm 11.28.6 and preserve the lockfile | Ensure reproducible dependency installation. |
 
+| D011 | Use a deterministic server snapshot for browser theme preference | Phase 7; avoid hydration mismatch using native React subscription; see [STATUS.md](STATUS.md). |
+| D012 | Demo seed is fail-closed and disposable-only | Phase 8; explicit environment opt-in and authenticated operator; never real data. |
+| D013 | Standalone packaging is opt-in | Phase 10; isolated package smoke qualified, production deployment remains unqualified. |
+| D014 | Serialize destructive seed collection and version deletion | Phase 13; real PostgreSQL deadlock in CI #17, deterministic RED in #18, GREEN in [CI #19](https://github.com/ajmeireles/thinknew-cms/actions/runs/52261756761/job/161617125578). Cross-request concurrency remains unqualified. |
+
 Open decisions: product license, business-specific requirements, production database and storage, hosting and deployment architecture. No production approval is implied.
