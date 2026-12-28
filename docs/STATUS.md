@@ -122,3 +122,7 @@ Branch `test/cloudflare-runtime-qualification`, workflow revision `b274d6b7a87d0
 ### Cloudflare qualification follow-up
 
 Run 52301892367 failed before compilation because pnpm blocked workerd's postinstall. Exact version allowance in disposable CI only (c4915124bf65408119d090fa1246685610fab1e1) resolved installation in run 52302152072. Webpack compilation and TypeScript completed; page-data collection failed with PostgreSQL 42P01 (pages relation absent). Revision 667697c23f31fbc5ea780fc948a512ddc4b67212 reuses the existing integration suite to initialize the disposable schema before OpenNext. Run 52302434531 is in progress. Bundle and runtime remain NOT TESTED. Cloudflare zone activation confirmed read-only and recorded in infrastructure commit 4de56421f9b7d23262ce33bf1d4b44f7ee6a00cf. No deployment or product code changes.
+
+### Cloudflare build qualification — PASS (bounded)
+
+Run 52302434531, job 161752374591, revision 667697c23f31fbc5ea780fc948a512ddc4b67212: 23/23 integration tests, OpenNext build and Wrangler deploy --dry-run passed. Total Upload 19313.91 KiB / gzip 4392.17 KiB; 155 static assets. Generated directory 65M is not the Worker upload size. Warnings include direct eval, impossible typeof, older compatibility date, deprecated dependencies and missing email adapter. Runtime startup, request CPU, native Sharp behavior, database connectivity under workerd, persistent media and actual Free entitlement remain NOT TESTED. Next: isolated local workerd startup and HTTP smoke using disposable PostgreSQL; no remote bindings or deployment.
