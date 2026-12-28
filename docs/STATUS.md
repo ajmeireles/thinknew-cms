@@ -32,4 +32,5 @@ At session start read [AGENTS.md](../AGENTS.md), this checkpoint and the relevan
 
 - CI #15 ([run 52259947859](https://github.com/ajmeireles/thinknew-cms/actions/runs/52259947859), job 161611079086): raw logs confirm 12 existing E2E tests passed and the new test failed at frontend.e2e.spec.ts:170 with computed position `static`. Standalone skipped.
 - Correction `d2fc43dfc073495873a262e77786214e814a1c83`: use existing pictureClassName with absolute inset-0 in PostHero only. No shared Media change.
-- Next: inspect correction CI logs; verify regression, warning absence and hero geometry. Phase 13 remains open.
+- GREEN: CI #16 run 52260391393, job 161612548972, raw logs inspected; 19/19 integration, 13/13 E2E, strict lint, TypeScript, build, seed/media and standalone PASS. Zero invalid-position warnings. Geometry not yet qualified.
+- Responsive geometry tests at 390x844 and 1440x900 committed at `f155ff9667a996872f2efe325bb73ede3849fe1d`. Next: inspect CI results; close Phase 13 only after qualification. Pixel-level equivalence and other browsers remain NOT TESTED.
