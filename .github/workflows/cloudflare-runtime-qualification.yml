@@ -49,6 +49,8 @@ jobs:
         run: |
           npm install --global pnpm@11.28.6
           pnpm install --frozen-lockfile
+          pnpm view workerd@1.20260730.1 scripts dist.integrity --json
+          printf '  workerd@1.20260730.1: true\n' >> pnpm-workspace.yaml
           pnpm add --save-dev --save-exact @opennextjs/cloudflare@1.20.1 wrangler@4.116.0
           pnpm install --frozen-lockfile
           sha256sum package.json pnpm-lock.yaml
