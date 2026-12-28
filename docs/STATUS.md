@@ -9,9 +9,9 @@ Scope: official Website application baseline and seed image fix.
 - Clickable-card ref correction: 1b19d80; Header regression baseline: 8eb6e23.
 - Phase 6: reviewed OpenHands seed image patch persisted at e53775b. Four committed WebP images replace mutable upstream URLs; seven regression tests added.
 - Standard free GitHub Actions runner validation added at 35cb142baa6da9621897c2e99f39920e1be426d4. [Run 52249188774](https://github.com/ajmeireles/thinknew-cms/actions/runs/52249188774) PASS: 9/9 integration, 9/9 E2E, TypeScript, targeted lint, production build and actual authenticated seed/image smoke test using only disposable PostgreSQL. Logs inspected.
-- Global ESLint not rerun; remaining React hook findings from prior validation are unresolved. Do not equate targeted lint with a clean global lint.
+- Phase 7 diagnostic: run 52250315216 at 6cf49cd PASS 18/18 functional tests; global ESLint FAIL (3 errors, 2 warnings), logs inspected. Two unused bindings removed at 017a32d; validation pending. React hook findings remain open.
 - Phase 6 bounded implementation and verification complete; no merge or deployment. No new OpenHands conversation during Phase 6.
-- Next: review the draft PR and outstanding global lint findings; retain the existing regression baseline. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
+- Next: verify CI for 017a32d; resolve the three React hook findings with hydration, preference persistence and header retention regression coverage; retain existing checks. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
 - No production deployment or paid services approved. Never seed a real database.
 
 ## Handoff procedure
