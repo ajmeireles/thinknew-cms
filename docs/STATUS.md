@@ -26,3 +26,10 @@ Scope: official Website application baseline, global lint remediation and bounde
 ## Handoff procedure
 
 At session start read [AGENTS.md](../AGENTS.md), this checkpoint and the relevant [project scope](PROJECT.md), [architecture](ARCHITECTURE.md), [decisions](DECISIONS.md) and [validation](VALIDATION.md) records. Verify Git state and open tasks/PRs. At session end update this checkpoint with actual work, references, unresolved blockers, authorization limits and next action. Persist any unfinished code safely on its task branch; never include secrets or confidential data. Use the Git history and PR head as the authoritative revision rather than attempting to embed a commit's own SHA in itself.
+
+
+### Phase 13 — RED confirmed; correction pending qualification
+
+- CI #15 ([run 52259947859](https://github.com/ajmeireles/thinknew-cms/actions/runs/52259947859), job 161611079086): raw logs confirm 12 existing E2E tests passed and the new test failed at frontend.e2e.spec.ts:170 with computed position `static`. Standalone skipped.
+- Correction `d2fc43dfc073495873a262e77786214e814a1c83`: use existing pictureClassName with absolute inset-0 in PostHero only. No shared Media change.
+- Next: inspect correction CI logs; verify regression, warning absence and hero geometry. Phase 13 remains open.
