@@ -49,9 +49,13 @@ jobs:
         run: |
           npm install --global pnpm@11.28.6
           pnpm install --frozen-lockfile
-          pnpm view workerd@1.20260730.1 scripts dist.integrity --json
-          printf '  workerd@1.20260730.1: true\n' >> pnpm-workspace.yaml
-          pnpm add --save-dev --save-exact @opennextjs/cloudflare@1.20.1 wrangler@4.116.0
+          pnpm view @opennextjs/cloudflare@1.20.17 peerDependencies --json
+          pnpm view wrangler@4.164.0 dependencies --json
+          pnpm add --save-dev --save-exact --lockfile-only @opennextjs/cloudflare@1.20.17 wrangler@4.164.0
+          workerd_version=$(sed -nE 's/^  workerd@([0-9.]+):$/\1/p' pnpm-lock.yaml | sort -u)
+          [[ "$workerd_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          pnpm view "workerd@$workerd_version" scripts dist.integrity --json
+          printf '  workerd@%s: true\n' "$workerd_version" >> pnpm-workspace.yaml
           pnpm install --frozen-lockfile
           sha256sum package.json pnpm-lock.yaml
       - name: Prepare disposable configuration
