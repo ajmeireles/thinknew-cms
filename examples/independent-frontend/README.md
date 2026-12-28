@@ -12,4 +12,4 @@ Open http://127.0.0.1:3300. The frontend lists up to 100 published page titles a
 
 The default backend URL is http://127.0.0.1:3000; THINKNEW_CONTENT_URL may override it for authorized local testing. The frontend binds to loopback only. No public deployment, full block rendering, pagination beyond 100, tenant isolation or production security is qualified by this example.
 
-CI #27 passed the initial independent editorial lifecycle. Additional edited-draft and backend failure coverage is pending CI #30 after removing an unused TypeScript suppression identified by CI #29. Do not report the additional checks as passed until logs confirm them.
+CI #30 passed all gates (23 integration, 16 E2E), including failure-path and edited-draft checks. PO local acceptance confirmed on 2026-12-28; see docs/VALIDATION.md. The broader architecture milestone remains active.
