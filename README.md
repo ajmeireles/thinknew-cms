@@ -66,3 +66,16 @@ Demo seeding is disabled by default. To seed a disposable local database only, s
 
 Never commit `.env` or expose the local development services publicly.
 See [validation results](docs/VALIDATION.md) for known limitations.
+
+## Milestone B — Local editorial demonstration
+
+Use the existing local development procedure above on the task branch, with a fresh disposable database and synthetic credentials. Check that ports 3000 and 5432 are available before starting; do not stop unrelated services or delete existing volumes. Keep the application and database bound to loopback. Optional demo seeding is a one-time setup step only; disable the flag and restart before editorial acceptance.
+
+Acceptance walkthrough:
+1. Open the frontend and sign in at /admin.
+2. Open Pages and create a uniquely named synthetic page. Choose a simple hero and add a Content block with a text marker.
+3. Save as draft. In a separate private browser window, check that its slug is not publicly visible.
+4. Edit the marker, publish, and verify the updated content at the public page URL.
+5. Confirm the dashboard seed action is absent. Do not invoke destructive seeding during normal use.
+
+Record the tested revision, results and any failure in STATUS.md. Automated REST/frontend acceptance is separate from manual editor acceptance. Do not record credentials, private content or screenshots containing secrets. No public hosting is required for this milestone.
