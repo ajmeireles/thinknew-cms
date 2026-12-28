@@ -94,7 +94,6 @@ jobs:
           sed -i '/  db: postgresAdapter({/a\    pg,' src/payload.config.ts
           sed -i '/    pool: {/a\      maxUses: 1,' src/payload.config.ts
 
-          node --import tsx --input-type=module -e 'import {getPayload} from "payload"; import config from "./src/payload.config.ts"; import {randomBytes} from "node:crypto"; import fs from "node:fs"; const p=await getPayload({config}); const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); await p.create({collection:"users",data:{email,password}}); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600}); await p.destroy();'
           pnpm add --save-exact @payloadcms/storage-r2@3.97.0
           node --input-type=module <<'JS'
           import fs from 'node:fs'
@@ -104,6 +103,7 @@ jobs:
           s=s.replace('  plugins,', "  plugins: [...plugins, r2Storage({ bucket: new Proxy({} as Parameters<typeof r2Storage>[0]['bucket'], { get(_target, key) { return async (...args: unknown[]) => { const { env } = await getCloudflareContext({ async: true }); const bucket = (env as unknown as { R2: Record<PropertyKey, (...args: unknown[]) => unknown> }).R2; return bucket[key](...args) } } }), collections: { media: true } })],")
           fs.writeFileSync(p,s)
           JS
+          NODE_ENV=development node --import tsx --input-type=module -e 'import {getPayload} from "payload"; import config from "./src/payload.config.ts"; import {randomBytes} from "node:crypto"; import fs from "node:fs"; const p=await getPayload({config}); const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); await p.create({collection:"users",data:{email,password}}); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600}); await p.destroy();'
           pnpm exec payload generate:types
           git diff -- src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts
           pnpm exec tsc --noEmit
