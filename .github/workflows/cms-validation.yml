@@ -202,5 +202,21 @@ jobs:
           rm -rf .next .open-next
           pnpm exec opennextjs-cloudflare build --config=wrangler.dev.jsonc
           test -f .open-next/worker.js
-          node -e 'const assert=require("node:assert/strict"); const u=new URL(process.env.NEXT_PUBLIC_SERVER_URL); const m=require("./.next/images-manifest.json"); assert.ok(m.images.remotePatterns.some(p=>p.hostname===u.hostname && p.protocol===u.protocol.slice(0,-1)), "DEV image origin must match build target"); console.log("DEV image origin verified")'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          const u = new URL(process.env.NEXT_PUBLIC_SERVER_URL)
+          const { images } = JSON.parse(readFileSync('.next/images-manifest.json', 'utf8'))
+          // Next.js writeImagesManifest serializes hostname globs as regex sources.
+          assert.equal(images.remotePatterns.length, 1, 'Expected one explicit image origin')
+          const pattern = images.remotePatterns[0]
+          console.log('DEV image manifest pattern:', JSON.stringify(pattern))
+          assert.equal(pattern.protocol, u.protocol.slice(0, -1))
+          const matches = new RegExp(pattern.hostname)
+          assert.ok(matches.test(u.hostname), 'DEV image origin must match build target')
+          for (const other of ['localhost', 'not-' + u.hostname, u.hostname + '.example.invalid', 'sub.' + u.hostname]) {
+            assert.ok(!matches.test(other), 'Unexpected image origin accepted: ' + other)
+          }
+          console.log('DEV image origin and four negative hostname checks PASS')
+          JS
           pnpm exec wrangler deploy --config wrangler.dev.jsonc --dry-run --outdir /tmp/thinknew-cms-dev-dry-run
