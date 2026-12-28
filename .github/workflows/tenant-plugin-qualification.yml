@@ -1,0 +1,34 @@
+name: Tenant plugin qualification
+on:
+  push:
+    branches: [test/tenant-plugin-qualification]
+    paths: ['.github/workflows/tenant-plugin-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Generate dependency lockfile
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm add --save-exact --lockfile-only @payloadcms/plugin-multi-tenant@3.97.0
+          pnpm install --frozen-lockfile
+          git diff --stat
+          sha256sum package.json pnpm-lock.yaml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tenant-plugin-dependencies
+          path: |
+            package.json
+            pnpm-lock.yaml
+          retention-days: 1
+          if-no-files-found: error
