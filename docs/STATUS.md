@@ -184,3 +184,7 @@ Revision `65c89510bb5f0ab5f6dd771fa498ca09c1323a25` replaces the candidate branc
 ### Hosted DEV preflight (2026-12-28)
 
 Read-only Cloudflare API checks confirm Workers and Access listing available; R2 listing returns HTTP 403 / code 10042, requiring product activation. R2 Standard free allowance is not a hard spending cap (https://developers.cloudflare.com/r2/pricing/). Do not activate usage-based billing without explicit PO approval. Preserve PostgreSQL and the qualified local candidate. Hosted deployment remains unauthorized; no resources or credentials changed.
+
+### Hosted DEV resources provisioned (2026-12-28)
+
+Following PO approval, R2 was activated by the PO. The dedicated Standard DEV bucket was created and read back through the Cloudflare connector: Western Europe location, managed public domain disabled, no custom domains. Neon Free organization: dedicated PostgreSQL 17 DEV project in Frankfurt, 1 GiB branch limit and 0.25 CU. SQL readback confirms PostgreSQL 17.12 and zero public tables. Custom suspend interval was rejected by the Free plan; provider defaults retained, actual suspension behavior NOT TESTED. Existing unrelated resources preserved. R2 overage billing remains possible; usage alerts and application upload controls pending. No credentials recorded, migrations applied, deployment or public access enabled. Next: private Access gate, secure bindings and explicit deployment approval. Hosted application connectivity and CPU limits remain NOT TESTED.
