@@ -42,8 +42,8 @@ try {
   const editorB = await payload.create({ collection: 'users', data: { email: 'b@example.invalid', password: randomBytes(32).toString('hex'), role: 'editor', tenants: [{ tenant: b.id }] } })
   const administrator = await payload.create({ collection: 'users', data: { email: 'platform@example.invalid', password: randomBytes(32).toString('hex'), role: 'platform' } })
   const user = { ...editor, collection: 'users' }
-  const own = await payload.create({ collection: 'articles', data: { title: 'A article', tenant: a.id } })
-  const other = await payload.create({ collection: 'articles', data: { title: 'B article', tenant: b.id } })
+  const own = await payload.create({ collection: 'articles', data: { title: 'A article', tenant: a.id, _status: 'published' }, draft: false })
+  const other = await payload.create({ collection: 'articles', data: { title: 'B article', tenant: b.id, _status: 'published' }, draft: false })
   const scope = { collection: 'articles', user, overrideAccess: false }
   const result = await payload.find(scope)
   assert.deepEqual(result.docs.map(doc => doc.id), [own.id])
@@ -77,7 +77,7 @@ try {
   const adminScope = { collection: 'articles', user: { ...administrator, collection: 'users' }, overrideAccess: false }
   assert.deepEqual(new Set((await payload.find(adminScope)).docs.map(doc => doc.id)), new Set([own.id, other.id]))
   for (const id of [own.id, other.id]) {
-    const updated = await payload.update({ ...adminScope, id, data: { title: 'Platform edit' } })
+    const updated = await payload.update({ ...adminScope, id, data: { title: 'Platform edit', _status: 'published' }, draft: false })
     assert.equal(updated.title, 'Platform edit')
   }
   console.log('PASS D10 explicit platform administrator read and update')
@@ -98,6 +98,10 @@ try {
     assert.equal((await payload.update({ ...settingsScope, id: ownSettings.id, data: { label: ownSettings.label + ' edited' } })).label, ownSettings.label + ' edited')
   }
   console.log('PASS D09 symmetric tenant settings isolation')
+  for (const id of [own.id, other.id]) {
+    const published = await payload.findByID({ collection: 'articles', id, draft: false, depth: 0 })
+    assert.equal(published._status, 'published', 'Public delivery fixture must be explicitly published')
+  }
   const trustedTenants = new Map([['a', a.id], ['b', b.id]])
   async function publishedContent(tenantKey) {
     const tenant = trustedTenants.get(tenantKey)
