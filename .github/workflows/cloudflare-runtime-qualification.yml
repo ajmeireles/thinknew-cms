@@ -190,10 +190,42 @@ jobs:
           const image=await fetch(new URL(media.url,base),{signal:AbortSignal.timeout(30000)})
           assert.equal(image.status,200)
           assert.deepEqual(Buffer.from(await image.arrayBuffer()),bytes)
-          await call('/api/media/'+media.id,'DELETE',undefined,token)
-          console.log('R2 media upload, byte readback and deletion PASS')
+          fs.writeFileSync('/tmp/r2-restart-fixture.json',JSON.stringify({id:media.id,url:media.url,bytes:bytes.toString('base64')}))
+          console.log('R2 media retained for restart verification')
+          console.log('R2 media upload and byte readback PASS')
           await call('/api/pages/'+id,'DELETE',undefined,token)
           assert.equal((await call(query)).docs.length,0)
+          JS
+          kill "$worker_pid"
+          wait "$worker_pid" || true
+          for i in $(seq 1 20); do
+            if ! curl --silent --max-time 1 http://127.0.0.1:8787/ >/dev/null; then break; fi
+            sleep 1
+          done
+          pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 --var "DATABASE_URL:$DATABASE_URL" --var "PAYLOAD_SECRET:$PAYLOAD_SECRET" --var "PREVIEW_SECRET:$PREVIEW_SECRET" --var "CRON_SECRET:$CRON_SECRET" --var "NEXT_PUBLIC_SERVER_URL:http://127.0.0.1:8787" --var "THINKNEW_ALLOW_DEMO_SEED:false" >> /tmp/worker-smoke.log 2>&1 &
+          worker_pid=$!
+          for i in $(seq 1 30); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:8787/ >/dev/null; then break; fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const base='http://127.0.0.1:8787'
+          const fixture=JSON.parse(fs.readFileSync('/tmp/r2-restart-fixture.json','utf8'))
+          const credentials=JSON.parse(fs.readFileSync('/tmp/worker-credentials.json','utf8'))
+          const url=new URL(fixture.url,base)
+          const image=await fetch(url,{signal:AbortSignal.timeout(30000)})
+          assert.equal(image.status,200)
+          assert.deepEqual(Buffer.from(await image.arrayBuffer()),Buffer.from(fixture.bytes,'base64'))
+          const login=await fetch(base+'/api/users/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(credentials),signal:AbortSignal.timeout(30000)})
+          assert.ok(login.ok)
+          const {token}=await login.json()
+          const deletion=await fetch(base+'/api/media/'+fixture.id,{method:'DELETE',headers:{Authorization:'JWT '+token},signal:AbortSignal.timeout(30000)})
+          assert.ok(deletion.ok)
+          const missing=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(30000)})
+          assert.equal(missing.status,404)
+          console.log('R2 restart byte readback and post-delete HTTP 404 PASS')
           JS
           pnpm exec playwright install --with-deps chromium
           node --input-type=module <<'JS'
