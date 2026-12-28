@@ -86,7 +86,12 @@ jobs:
         run: |
           sed -i "/^import sharp from 'sharp'$/d; /^  sharp,$/d" src/payload.config.ts
           node --input-type=module -e 'import fs from "node:fs"; const p="src/collections/Media.ts"; const s=fs.readFileSync(p,"utf8"); const i=s.indexOf("    adminThumbnail:"); if(i<0) throw Error("Media configuration changed"); fs.writeFileSync(p,s.slice(0,i)+"    crop: false,\n    focalPoint: false,\n  },\n}\n")'
-          git diff -- src/payload.config.ts src/collections/Media.ts
+          sed -i '/    const ogUrl = image.sizes?.og?.url/d; s/url = ogUrl ? serverUrl + ogUrl : serverUrl + image.url/url = serverUrl + image.url/' src/utilities/generateMeta.ts
+          rm -f pg-probe.mjs pg-probe.json
+          pnpm exec payload generate:types
+          git diff -- src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts
+          pnpm exec tsc --noEmit
+
       - name: OpenNext build only — no deployment
         run: pnpm exec opennextjs-cloudflare build
       - name: Measure generated output
