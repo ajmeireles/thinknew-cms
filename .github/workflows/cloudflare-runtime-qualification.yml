@@ -61,6 +61,8 @@ jobs:
           {"name":"thinknew-cms-ci-only","main":".open-next/worker.js","compatibility_date":"2025-08-15","compatibility_flags":["nodejs_compat","global_fetch_strictly_public"],"assets":{"directory":".open-next/assets","binding":"ASSETS"}}
           JSON
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package.json","utf8")); p.scripts.build="cross-env NODE_OPTIONS=--max-old-space-size=8000 next build --webpack"; fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+      - name: Initialize disposable database using existing integration suite
+        run: pnpm test:int
       - name: OpenNext build only — no deployment
         run: pnpm exec opennextjs-cloudflare build
       - name: Measure generated output
