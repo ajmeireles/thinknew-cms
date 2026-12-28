@@ -36,6 +36,8 @@ try {
   const a = await payload.create({ collection: 'tenants', data: { name: 'A' } })
   const b = await payload.create({ collection: 'tenants', data: { name: 'B' } })
   const editor = await payload.create({ collection: 'users', data: { email: 'a@example.invalid', password: randomBytes(32).toString('hex'), role: 'editor', tenants: [{ tenant: a.id }] } })
+  const editorB = await payload.create({ collection: 'users', data: { email: 'b@example.invalid', password: randomBytes(32).toString('hex'), role: 'editor', tenants: [{ tenant: b.id }] } })
+  const administrator = await payload.create({ collection: 'users', data: { email: 'platform@example.invalid', password: randomBytes(32).toString('hex'), role: 'platform' } })
   const user = { ...editor, collection: 'users' }
   const own = await payload.create({ collection: 'articles', data: { title: 'A article', tenant: a.id } })
   const other = await payload.create({ collection: 'articles', data: { title: 'B article', tenant: b.id } })
@@ -53,6 +55,29 @@ try {
   console.log('PASS D04 foreign update/delete denied')
   await assert.rejects(payload.update({ collection: 'users', id: editor.id, user, overrideAccess: false, data: { role: 'platform', tenants: [{ tenant: b.id }] } }))
   console.log('PASS D05 privilege change denied')
+  for (const data of [{ role: 'platform' }, { tenants: [{ tenant: b.id }] }]) {
+    await assert.rejects(payload.update({ collection: 'users', id: editor.id, user, overrideAccess: false, data }))
+  }
+  const unchanged = await payload.findByID({ collection: 'users', id: editor.id, depth: 0 })
+  assert.equal(unchanged.role, 'editor')
+  assert.deepEqual(unchanged.tenants.map(row => row.tenant), [a.id])
+  console.log('PASS D05 separate escalation attempts and unchanged membership')
+  const scopeB = { collection: 'articles', user: { ...editorB, collection: 'users' }, overrideAccess: false }
+  assert.deepEqual((await payload.find(scopeB)).docs.map(doc => doc.id), [other.id])
+  await assert.rejects(payload.findByID({ ...scopeB, id: own.id }))
+  await assert.rejects(payload.create({ ...scopeB, data: { title: 'forbidden', tenant: a.id } }))
+  await assert.rejects(payload.update({ ...scopeB, id: other.id, data: { tenant: a.id } }))
+  await assert.rejects(payload.update({ ...scopeB, id: own.id, data: { title: 'forbidden' } }))
+  await assert.rejects(payload.delete({ ...scopeB, id: own.id }))
+  assert.equal((await payload.findByID({ collection: 'articles', id: own.id })).title, 'A article')
+  console.log('PASS D01-D04 symmetric editor B')
+  const adminScope = { collection: 'articles', user: { ...administrator, collection: 'users' }, overrideAccess: false }
+  assert.deepEqual(new Set((await payload.find(adminScope)).docs.map(doc => doc.id)), new Set([own.id, other.id]))
+  for (const id of [own.id, other.id]) {
+    const updated = await payload.update({ ...adminScope, id, data: { title: 'Platform edit' } })
+    assert.equal(updated.title, 'Platform edit')
+  }
+  console.log('PASS D10 explicit platform administrator read and update')
 } finally {
   await payload.destroy()
 }
