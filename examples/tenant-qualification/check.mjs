@@ -21,12 +21,15 @@ const config = buildConfig({
     { slug: 'tenants', access: { create: platform, update: platform, delete: platform, read: signedIn }, fields: [
       { name: 'name', type: 'text', required: true }
     ] },
-    { slug: 'articles', access: { create: signedIn, read: signedIn, update: signedIn, delete: signedIn }, fields: [
+    { slug: 'settings', access: { create: signedIn, read: signedIn, update: signedIn, delete: platform }, fields: [
+      { name: 'label', type: 'text', required: true }
+    ] },
+    { slug: 'articles', versions: { drafts: true }, access: { create: signedIn, read: signedIn, update: signedIn, delete: signedIn }, fields: [
       { name: 'title', type: 'text', required: true }
     ] }
   ],
   plugins: [multiTenantPlugin({
-    collections: { articles: {} },
+    collections: { articles: {}, settings: { isGlobal: true } },
     cleanupAfterTenantDelete: false,
     userHasAccessToAllTenants: user => user.role === 'platform'
   })]
@@ -78,6 +81,23 @@ try {
     assert.equal(updated.title, 'Platform edit')
   }
   console.log('PASS D10 explicit platform administrator read and update')
+  for (const [caller, ownTenant, foreignTenant, foreignScope] of [[scope, a, b, scopeB], [scopeB, b, a, scope]]) {
+    const draft = await payload.create({ ...caller, draft: true, data: { title: 'Private draft', tenant: ownTenant.id } })
+    await assert.rejects(payload.findByID({ ...foreignScope, id: draft.id, draft: true }))
+    await assert.rejects(payload.create({ ...caller, draft: true, data: { title: 'Forbidden draft', tenant: foreignTenant.id } }))
+    await assert.rejects(payload.update({ ...caller, id: draft.id, draft: true, data: { tenant: foreignTenant.id } }))
+    assert.equal((await payload.findByID({ ...caller, id: draft.id, draft: true, depth: 0 })).tenant, ownTenant.id)
+  }
+  console.log('PASS D03 symmetric draft membership enforcement')
+  const settingsA = await payload.create({ collection: 'settings', data: { label: 'Brand A', tenant: a.id } })
+  const settingsB = await payload.create({ collection: 'settings', data: { label: 'Brand B', tenant: b.id } })
+  for (const [caller, ownSettings, foreignSettings] of [[scope, settingsA, settingsB], [scopeB, settingsB, settingsA]]) {
+    const settingsScope = { ...caller, collection: 'settings' }
+    assert.deepEqual((await payload.find(settingsScope)).docs.map(doc => doc.id), [ownSettings.id])
+    await assert.rejects(payload.update({ ...settingsScope, id: foreignSettings.id, data: { label: 'Forbidden' } }))
+    assert.equal((await payload.update({ ...settingsScope, id: ownSettings.id, data: { label: ownSettings.label + ' edited' } })).label, ownSettings.label + ' edited')
+  }
+  console.log('PASS D09 symmetric tenant settings isolation')
 } finally {
   await payload.destroy()
 }
