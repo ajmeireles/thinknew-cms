@@ -145,9 +145,11 @@ test.describe('Clickable post cards', () => {
   test('modifier-click on the title preserves native new-tab navigation', async ({ page }) => {
     await page.goto('http://localhost:3000/posts')
     const link = page.getByRole('link', { name: title, exact: true })
-    const popupPromise = page.waitForEvent('popup')
-    await link.click({ modifiers: ['ControlOrMeta'] })
-    const popup = await popupPromise
+    await expect(page.locator('header').first()).toHaveAttribute('data-theme', 'light')
+    const [popup] = await Promise.all([
+      page.context().waitForEvent('page'),
+      link.click({ modifiers: ['ControlOrMeta'] }),
+    ])
     try {
       await expect(popup).toHaveURL(destination)
       await expect(page).toHaveURL('http://localhost:3000/posts')
