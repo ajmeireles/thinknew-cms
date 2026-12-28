@@ -72,3 +72,16 @@ jobs:
           wc -c .open-next/worker.js
           pnpm exec wrangler deploy --dry-run --outdir /tmp/thinknew-cms-worker-dry-run
           du -sh /tmp/thinknew-cms-worker-dry-run
+      - name: Local workerd startup and HTTP smoke
+        run: |
+          pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 --var "DATABASE_URL:$DATABASE_URL" --var "PAYLOAD_SECRET:$PAYLOAD_SECRET" --var "PREVIEW_SECRET:$PREVIEW_SECRET" --var "CRON_SECRET:$CRON_SECRET" --var "NEXT_PUBLIC_SERVER_URL:http://127.0.0.1:8787" --var "THINKNEW_ALLOW_DEMO_SEED:false" > /tmp/worker-smoke.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true; cat /tmp/worker-smoke.log' EXIT
+          for i in $(seq 1 30); do
+            if curl --silent --max-time 3 -o /tmp/worker-home.html -w '%{http_code}' http://127.0.0.1:8787/ > /tmp/worker-status && grep -q '^200$' /tmp/worker-status; then break; fi
+            sleep 2
+          done
+          grep -q '^200$' /tmp/worker-status
+          curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/admin/login -o /tmp/worker-admin.html
+          curl --fail --silent --show-error --max-time 30 'http://127.0.0.1:8787/api/pages?limit=1&depth=0' -o /tmp/worker-api.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-api.json","utf8")); if(!Array.isArray(r.docs)) process.exit(1)'
