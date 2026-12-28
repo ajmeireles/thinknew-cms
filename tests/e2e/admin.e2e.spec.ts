@@ -92,6 +92,9 @@ test.describe('Admin Panel', () => {
       expect(edited.ok(), await edited.text()).toBe(true)
       expect((await publicPage.reload())?.status()).toBe(404)
 
+      await independentPage.reload()
+      await expect(independentPage.getByText(slug, { exact: false })).toHaveCount(0)
+
       const published = await page.request.patch(base + '/api/pages/' + id, {
         data: { title: marker, layout, _status: 'published' },
       })
