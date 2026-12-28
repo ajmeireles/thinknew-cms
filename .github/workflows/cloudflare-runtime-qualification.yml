@@ -94,6 +94,7 @@ jobs:
           sed -i '/  db: postgresAdapter({/a\    pg,' src/payload.config.ts
           sed -i '/    pool: {/a\      maxUses: 1,' src/payload.config.ts
 
+          node --import tsx --input-type=module -e 'import {getPayload} from "payload"; import config from "./src/payload.config.ts"; import {randomBytes} from "node:crypto"; import fs from "node:fs"; const p=await getPayload({config}); const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); await p.create({collection:"users",data:{email,password}}); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600}); await p.destroy();'
           pnpm exec payload generate:types
           git diff -- src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts
           pnpm exec tsc --noEmit
@@ -126,3 +127,32 @@ jobs:
           done
           curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/api/users/me -o /tmp/worker-me.json
           node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-me.json","utf8")); if(r.user!==null) process.exit(1)'
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const base = 'http://127.0.0.1:8787'
+          const credentials = JSON.parse(fs.readFileSync('/tmp/worker-credentials.json','utf8'))
+          const call = async (path, method='GET', data, token) => {
+            const response = await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'JWT '+token}:{})},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(30000)})
+            console.log(method,path,response.status)
+            assert.ok(response.ok, 'HTTP '+response.status)
+            return response.json()
+          }
+          const {token} = await call('/api/users/login','POST',credentials)
+          assert.ok(token)
+          const me = await call('/api/users/me','GET',undefined,token)
+          assert.equal(me.user.email,credentials.email)
+          const slug = 'worker-editorial-ci'
+          const created = await call('/api/pages?draft=true','POST',{title:'Worker draft',slug,_status:'draft',hero:{type:'none'}},token)
+          const id = created.doc.id
+          const query = '/api/pages?where[slug][equals]='+slug
+          assert.equal((await call(query)).docs.length,0)
+          const layout=[{blockType:'content',columns:[{size:'full',richText:{root:{type:'root',version:1,direction:null,format:'',indent:0,children:[{type:'paragraph',version:1,direction:null,format:'',indent:0,children:[{type:'text',version:1,text:'Worker published',detail:0,format:0,mode:'normal',style:''}]}]}}}]}]
+          await call('/api/pages/'+id+'?draft=true','PATCH',{title:'Worker edited',layout,_status:'draft'},token)
+          assert.equal((await call(query)).docs.length,0)
+          await call('/api/pages/'+id,'PATCH',{title:'Worker published',layout,_status:'published'},token)
+          assert.equal((await call(query)).docs[0]?.title,'Worker published')
+          await call('/api/pages/'+id,'DELETE',undefined,token)
+          assert.equal((await call(query)).docs.length,0)
+          JS
+          rm -f /tmp/worker-credentials.json
