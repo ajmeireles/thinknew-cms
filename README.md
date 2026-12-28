@@ -42,7 +42,7 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Official Website application baseline installed and locally tested with PostgreSQL 17. Phase 13 [CI #19](https://github.com/ajmeireles/thinknew-cms/actions/runs/52261756761/job/161617125578) passed strict global ESLint, TypeScript, 20 integration and 15 Chromium E2E tests (35 total), build and disposable seed/media checks. Phase 14 independent audit reports PARTIAL conformity; findings remain under triage. Optional standalone packaging passed the isolated Linux CI seed/media smoke test. Docker and production packaging remain unqualified. The inherited Dockerfile and `docker-compose.yml` are not qualified; use the documented `compose.local.yml` for local PostgreSQL. No production deployment or paid services approved.
+Milestone A is qualified for a controlled local single-operator synthetic demonstration. [CI #24](https://github.com/ajmeireles/thinknew-cms/actions/runs/52266294074) passed all existing gates. Independent audit remains PARTIAL overall; residual findings are risk-triaged in [STATUS.md](docs/STATUS.md). Milestone B is active; see [product roadmap](docs/PROJECT.md). Optional standalone packaging is qualified only in disposable Linux CI. Inherited Dockerfile and docker-compose.yml are unqualified; use compose.local.yml for local PostgreSQL. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
 
