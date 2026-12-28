@@ -98,6 +98,24 @@ try {
     assert.equal((await payload.update({ ...settingsScope, id: ownSettings.id, data: { label: ownSettings.label + ' edited' } })).label, ownSettings.label + ' edited')
   }
   console.log('PASS D09 symmetric tenant settings isolation')
+  const trustedTenants = new Map([['a', a.id], ['b', b.id]])
+  async function publishedContent(tenantKey) {
+    const tenant = trustedTenants.get(tenantKey)
+    if (tenant === undefined) throw new Error('Unknown tenant')
+    return payload.find({ collection: 'articles', overrideAccess: true, draft: false, depth: 0,
+      where: { and: [{ tenant: { equals: tenant } }, { _status: { equals: 'published' } }] },
+      select: { title: true }, limit: 100 })
+  }
+  await assert.rejects(publishedContent(undefined))
+  await assert.rejects(publishedContent('unknown'))
+  assert.equal((await payload.find({ collection: 'articles', overrideAccess: false })).totalDocs, 0)
+  console.log('PASS D06 missing/unknown tenant and direct anonymous access denied')
+  for (const [key, expected] of [['a', own], ['b', other]]) {
+    const result = await publishedContent(key)
+    assert.deepEqual(result.docs.map(doc => doc.id), [expected.id])
+    assert.equal(result.docs[0].title, 'Platform edit')
+  }
+  console.log('PASS D07 trusted tenant delivery excludes drafts and foreign content')
 } finally {
   await payload.destroy()
 }
