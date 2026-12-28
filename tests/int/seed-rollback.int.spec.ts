@@ -16,6 +16,9 @@ describe('seed database rollback', () => {
       context: { disableRevalidate: true },
     })
 
+    const before = await payload.findGlobal({ slug: 'header', depth: 0 })
+    expect(before.navItems?.map((item) => item.link.label)).toEqual(['Rollback fixture'])
+
     const failure = vi.spyOn(payload.db, 'deleteMany').mockRejectedValue(stop)
     try {
       const req = await createLocalReq({}, payload)
