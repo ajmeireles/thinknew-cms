@@ -181,7 +181,7 @@ jobs:
           form.append('_payload',JSON.stringify({alt:'Synthetic CI image'}))
           const upload=await fetch(base+'/api/media',{method:'POST',headers:{Authorization:'JWT '+token},body:form,signal:AbortSignal.timeout(30000)})
           console.log('Media upload',upload.status)
-          assert.ok(upload.ok)
+          assert.ok(upload.ok, await upload.clone().text())
           const media=(await upload.json()).doc
           const image=await fetch(new URL(media.url,base),{signal:AbortSignal.timeout(30000)})
           assert.equal(image.status,200)
