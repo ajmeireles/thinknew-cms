@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { test, expect, Page } from '@playwright/test'
 import { login } from '../helpers/login'
 import { seedTestUser, cleanupTestUser, testUser } from '../helpers/seedUser'
@@ -45,7 +47,16 @@ test.describe('Admin Panel', () => {
     const marker = 'Published ' + slug
     const anonymous = await browser.newContext()
     let id: number | undefined
+    const independent = spawn(process.execPath, ['examples/independent-frontend/server.mjs'], {
+      env: { ...process.env, THINKNEW_CONTENT_URL: base },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    })
     try {
+      await expect.poll(async () => {
+        try { return (await fetch('http://127.0.0.1:3300')).status } catch { return 0 }
+      }).toBe(200)
+      const independentPage = await anonymous.newPage()
+      await independentPage.goto('http://127.0.0.1:3300')
       await page.goto(base + '/admin')
       await expect(page.getByRole('button', { name: 'Seed your database' })).toHaveCount(0)
       expect((await page.request.post(base + '/next/seed')).status()).toBe(403)
@@ -57,6 +68,8 @@ test.describe('Admin Panel', () => {
       id = (await created.json()).doc.id
       expect(id).toBeDefined()
 
+      await independentPage.reload()
+      await expect(independentPage.getByText(slug, { exact: false })).toHaveCount(0)
       const publicPage = await anonymous.newPage()
       expect((await publicPage.goto(base + '/' + slug))?.status()).toBe(404)
 
@@ -85,6 +98,8 @@ test.describe('Admin Panel', () => {
       expect(published.ok(), await published.text()).toBe(true)
       await publicPage.reload()
       await expect(publicPage.getByText(marker, { exact: true })).toBeVisible()
+      await independentPage.reload()
+      await expect(independentPage.getByText(marker, { exact: false })).toBeVisible()
     } finally {
       try {
         if (id !== undefined) {
@@ -92,6 +107,11 @@ test.describe('Admin Panel', () => {
           expect(deleted.ok(), await deleted.text()).toBe(true)
         }
       } finally {
+        if (independent.exitCode === null && independent.signalCode === null) {
+          const exited = once(independent, 'exit')
+          independent.kill()
+          await exited
+        }
         await anonymous.close()
       }
     }
