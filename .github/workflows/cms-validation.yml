@@ -60,6 +60,9 @@ jobs:
         run: pnpm exec tsc --noEmit
       - name: Targeted ESLint
         run: pnpm exec eslint src/endpoints/seed/index.ts tests/int/seed-assets.int.spec.ts
+      - name: Global ESLint (diagnostic; existing findings pending)
+        continue-on-error: true
+        run: pnpm lint
       - name: Integration tests
         run: pnpm test:int
       - name: Production build
