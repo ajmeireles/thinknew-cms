@@ -120,3 +120,9 @@ jobs:
           curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/admin/login -o /tmp/worker-admin.html
           curl --fail --silent --show-error --max-time 30 'http://127.0.0.1:8787/api/pages?limit=1&depth=0' -o /tmp/worker-api.json
           node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-api.json","utf8")); if(!Array.isArray(r.docs)) process.exit(1)'
+          for i in $(seq 1 5); do
+            curl --fail --silent --show-error --max-time 30 'http://127.0.0.1:8787/api/pages?limit=1&depth=0' -o /tmp/worker-api.json
+            node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-api.json","utf8")); if(!Array.isArray(r.docs)) process.exit(1)'
+          done
+          curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/api/users/me -o /tmp/worker-me.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-me.json","utf8")); if(r.user!==null) process.exit(1)'
