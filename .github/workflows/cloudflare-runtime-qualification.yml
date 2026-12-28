@@ -58,6 +58,21 @@ jobs:
           printf '  workerd@%s: true\n' "$workerd_version" >> pnpm-workspace.yaml
           pnpm install --frozen-lockfile
           sha256sum package.json pnpm-lock.yaml
+      - name: Isolate PostgreSQL driver in a minimal local Worker
+        run: |
+          pnpm list pg --depth 10
+          mkdir -p /tmp/pg-probe
+          node --input-type=module -e 'import {createRequire} from "node:module"; import fs from "node:fs"; const req=createRequire(import.meta.url); const pg=createRequire(req.resolve("@payloadcms/db-postgres")).resolve("pg"); fs.writeFileSync("pg-probe.mjs", "import pg from "+JSON.stringify(pg)+"; export default {async fetch(request,env){const c=new pg.Client({connectionString:env.DATABASE_URL}); try {await c.connect(); const r=await c.query(\"select 1 as ok\"); return Response.json(r.rows);} finally {await c.end();}}};")'
+          printf '%s\n' '{"name":"pg-probe-ci","main":"pg-probe.mjs","compatibility_date":"2025-08-15","compatibility_flags":["nodejs_compat"]}' > pg-probe.json
+          pnpm exec wrangler dev --config pg-probe.json --local --ip 127.0.0.1 --port 8788 --var "DATABASE_URL:$DATABASE_URL" > /tmp/pg-probe/log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/pg-probe/log' EXIT
+          for i in $(seq 1 20); do
+            if curl -s --max-time 3 http://127.0.0.1:8788/ -o /tmp/pg-probe/result; then break; fi
+            sleep 1
+          done
+          cat /tmp/pg-probe/result
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/pg-probe/result","utf8")); if(r[0]?.ok!==1) process.exit(1)'
       - name: Prepare disposable configuration
         run: |
           printf '%s\n' "import { defineCloudflareConfig } from '@opennextjs/cloudflare/config'" "export default defineCloudflareConfig({})" > open-next.config.ts
