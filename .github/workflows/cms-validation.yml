@@ -118,3 +118,66 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: E2E tests against seeded disposable database
         run: pnpm test:e2e --reporter=list --retries=0
+      - name: Standalone package qualification (disposable database only)
+        env:
+          THINKNEW_STANDALONE_CHECK: 'true'
+          THINKNEW_ALLOW_DEMO_SEED: 'true'
+          NEXT_PUBLIC_SERVER_URL: http://localhost:3010
+        shell: bash
+        run: |
+          pnpm build
+          package_dir="$(mktemp -d)"
+          held_dir="$(mktemp -d)"
+          server_pid=
+          seed_dir="$PWD/src/endpoints/seed"
+          cleanup() {
+            rc=$?
+            if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+            if compgen -G "$held_dir/*.webp" >/dev/null; then mv "$held_dir"/*.webp "$seed_dir/"; fi
+            if [ "$rc" != 0 ] && [ -f /tmp/thinknew-cms-standalone.log ]; then cat /tmp/thinknew-cms-standalone.log; fi
+            rm -rf -- "$package_dir" "$held_dir"
+            trap - EXIT
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          cp -a .next/standalone/. "$package_dir/"
+          mkdir -p "$package_dir/public" "$package_dir/.next/static"
+          tar --exclude='./media' -C public -cf - . | tar -C "$package_dir/public" -xf -
+          rm -rf -- "$package_dir/public/media"
+          cp -a .next/static/. "$package_dir/.next/static/"
+          test -f "$package_dir/server.js"
+          # A successful seed must not depend on checkout copies of the input assets.
+          mv "$seed_dir"/*.webp "$held_dir/"
+          (cd "$package_dir" && HOSTNAME=127.0.0.1 PORT=3010 exec node server.js) > /tmp/thinknew-cms-standalone.log 2>&1 &
+          server_pid=$!
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3010/api/posts > /dev/null; then break; fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base = 'http://127.0.0.1:3010'
+          for (const route of ['/', '/admin', '/api/posts']) {
+            const response = await fetch(base + route)
+            assert.ok(response.ok, 'standalone ' + route + ' HTTP ' + response.status)
+          }
+          assert.equal((await fetch(base + '/next/seed', { method: 'POST' })).status, 403)
+          const login = await fetch(base + '/api/users/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'ci-admin@example.invalid', password: 'ci-disposable-only' }),
+          })
+          assert.ok(login.ok, 'standalone login HTTP ' + login.status)
+          const cookie = login.headers.get('set-cookie')?.split(';')[0]
+          assert.ok(cookie, 'missing standalone authentication cookie')
+          const seeded = await fetch(base + '/next/seed', { method: 'POST', headers: { Cookie: cookie } })
+          assert.ok(seeded.ok, 'standalone seed HTTP ' + seeded.status + ': ' + await seeded.text())
+          for (const filename of ['image-post1.webp', 'image-post2.webp', 'image-post3.webp', 'image-hero1.webp']) {
+            const response = await fetch(base + '/api/media/file/' + filename)
+            assert.ok(response.ok, filename + ': HTTP ' + response.status)
+            const bytes = Buffer.from(await response.arrayBuffer())
+            assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF')
+            assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP')
+          }
+          console.log('PASS isolated standalone startup, authentication, seeding and four media responses')
+          JS
