@@ -1,21 +1,18 @@
 # Current checkpoint
 
-Date: 2026-12-27.
-Scope: official Website application baseline.
+Date: 2026-12-28.
+Scope: official Website application baseline and seed image fix.
 
 - Previous merged baseline: 51359d75971e6a881f7e3ec6072403cd12de93cc (PR #3).
-- Task branch: feat/official-website-baseline.
-- Local core and product checkouts separated and remotes corrected.
-- Payload 3.97.0 Website template installed with PostgreSQL 17.
-- Backend, admin panel and frontend operational locally.
-- Dependency installation, TypeScript, integration tests, E2E tests, build and HTTP smoke tests passed.
-- ESLint remains FAIL: 5 errors and 4 warnings.
-- No functional customization or core modifications.
-- Decisions and validation results recorded in the corresponding project documents.
-- Preliminary continuity assessment passed; full qualification remains pending.
-- Next action: review the complete baseline diff, commit, push and submit a pull request.
-- Pending: ESLint remediation, CI qualification, product license, business requirements and full continuity qualification.
-- No production deployment or paid services approved.
+- Task branch: feat/official-website-baseline; [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4).
+- Payload 3.97.0 Website template, Next.js 16.4.6, PostgreSQL 17; backend, admin panel and frontend previously operational locally.
+- Clickable-card ref correction: 1b19d80; Header regression baseline: 8eb6e23.
+- Phase 6: reviewed OpenHands seed image patch persisted at e53775b. Four committed WebP images replace mutable upstream URLs; seven regression tests added.
+- Standard free GitHub Actions runner validation added at 35cb142baa6da9621897c2e99f39920e1be426d4. [Run 52249188774](https://github.com/ajmeireles/thinknew-cms/actions/runs/52249188774) PASS: 9/9 integration, 9/9 E2E, TypeScript, targeted lint, production build and actual authenticated seed/image smoke test using only disposable PostgreSQL. Logs inspected.
+- Global ESLint not rerun; remaining React hook findings from prior validation are unresolved. Do not equate targeted lint with a clean global lint.
+- Phase 6 bounded implementation and verification complete; no merge or deployment. No new OpenHands conversation during Phase 6.
+- Next: review the draft PR and outstanding global lint findings; retain the existing regression baseline. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
+- No production deployment or paid services approved. Never seed a real database.
 
 ## Handoff procedure
 

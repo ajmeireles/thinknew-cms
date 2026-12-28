@@ -76,3 +76,29 @@ qualification remain NOT TESTED.
 - Diff whitespace check: PASS.
 - Evidence: reviewed terminal output and user-confirmed manual tests.
 - Automated card-specific regression tests: NOT TESTED.
+
+## Seed images and cross-agent engineering — 2026-12-28 (Phase 6)
+
+- Implementation: OpenHands Cloud, reviewed by the coordinating ChatGPT agent; the reviewed two-file patch was persisted as [e53775b](https://github.com/ajmeireles/thinknew-cms/commit/e53775bbfebbcd8f8b837d050fc889edcef7ecb0).
+- Scope: use the four committed demo WebP files instead of mutable upstream network URLs, retain a filename allowlist and explicit WebP MIME type, and add seven integration regression cases. No changes to Payload core or unrelated product behavior.
+- Tested revision: `35cb142baa6da9621897c2e99f39920e1be426d4` (includes the new CI workflow).
+- Evidence: [GitHub Actions run 52249188774](https://github.com/ajmeireles/thinknew-cms/actions/runs/52249188774), [job 161576214203](https://github.com/ajmeireles/thinknew-cms/actions/runs/52249188774/job/161576214203). Job conclusion success and raw logs independently inspected by the coordinating agent.
+- Environment: public repository, standard GitHub-hosted Ubuntu runner, Node 24.24.0, pnpm 11.28.6, PostgreSQL 17.12 disposable service, synthetic credentials, Chromium. Checkout and Node setup actions pinned by commit. No artifact/cache upload, paid runner, external database, production credential or deployment used.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Frozen dependency installation | PASS | pnpm 11.28.6 |
+| TypeScript | PASS | `pnpm exec tsc --noEmit` |
+| Targeted ESLint | PASS | Seed implementation and regression spec |
+| Seed regression suite | PASS | 7/7 |
+| Header and API integration regression | PASS | 2/2; total Vitest 9/9 |
+| Production build | PASS | Next.js compile, TypeScript, static pages and sitemap |
+| Unauthenticated production-mode seed | PASS | HTTP 403 |
+| Authenticated production-mode seed | PASS | Started built app; authenticated with synthetic first user; seed succeeded |
+| Seeded media | PASS | Four media records, all four WebP HTTP responses checked for RIFF/WEBP signatures |
+| E2E regression | PASS | 9/9 Chromium tests, 3 admin and 6 frontend; no retries, development server |
+| Overall CI | PASS | 18/18 Vitest and Playwright tests plus production-mode smoke assertions |
+
+Limitations: the seed smoke test used only the disposable CI database and a normal checkout with source assets available. Standalone/minimal deployment packaging, missing/corrupt assets during destructive seeding, production storage, real data and deployment are NOT TESTED. The seed clears data before reading images; use it only in disposable environments. Global ESLint was not rerun, and earlier React hook findings remain unresolved. The pipeline does not certify production security or independent full project recovery. The successful cross-agent implementation/verification workflow used an existing OpenHands conversation; no new conversation was created during Phase 6. OpenHands billing/model usage was not independently audited. CI execution contributes direct evidence of functional correctness, not a general certification of autonomous agent continuity.
+
+Tracking: [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4). No merge or deployment authorized or performed.
