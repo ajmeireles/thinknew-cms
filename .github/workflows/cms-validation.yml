@@ -1,0 +1,110 @@
+name: CMS validation
+
+on:
+  push:
+    branches:
+      - feat/official-website-baseline
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cms-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cms_ci
+          POSTGRES_PASSWORD: cms_ci_disposable
+          POSTGRES_DB: cms_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cms_ci -d cms_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      DATABASE_URL: postgresql://cms_ci:cms_ci_disposable@127.0.0.1:5432/cms_ci
+      PAYLOAD_SECRET: ci-only-disposable-payload-secret
+      PREVIEW_SECRET: ci-only-disposable-preview-secret
+      CRON_SECRET: ci-only-disposable-cron-secret
+      NEXT_PUBLIC_SERVER_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install pinned dependencies
+        run: |
+          npm install --global pnpm@11.28.6
+          node --version
+          pnpm --version
+          pnpm install --frozen-lockfile
+      - name: TypeScript
+        run: pnpm exec tsc --noEmit
+      - name: Targeted ESLint
+        run: pnpm exec eslint src/endpoints/seed/index.ts tests/int/seed-assets.int.spec.ts
+      - name: Integration tests
+        run: pnpm test:int
+      - name: Production build
+        run: pnpm build
+      - name: Production-mode seed and image smoke test (disposable database only)
+        shell: bash
+        run: |
+          pnpm start --hostname 127.0.0.1 > /tmp/thinknew-cms-ci.log 2>&1 &
+          server_pid=$!
+          trap 'rc=$?; kill "$server_pid" 2>/dev/null || true; if [ "$rc" != 0 ]; then cat /tmp/thinknew-cms-ci.log; fi' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3000/api/posts > /dev/null; then break; fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base = 'http://127.0.0.1:3000'
+          assert.equal((await fetch(base + '/next/seed', { method: 'POST' })).status, 403)
+          const registered = await fetch(base + '/api/users/first-register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'ci-admin@example.invalid', password: 'ci-disposable-only' }),
+          })
+          assert.ok(registered.ok, 'first registration HTTP ' + registered.status)
+          const cookie = registered.headers.get('set-cookie')?.split(';')[0]
+          assert.ok(cookie, 'missing authentication cookie')
+          const seeded = await fetch(base + '/next/seed', { method: 'POST', headers: { Cookie: cookie } })
+          assert.ok(seeded.ok, 'seed HTTP ' + seeded.status + ': ' + await seeded.text())
+          const media = await fetch(base + '/api/media?limit=20')
+          assert.ok(media.ok)
+          const { docs } = await media.json()
+          assert.equal(docs.length, 4)
+          for (const filename of ['image-post1.webp', 'image-post2.webp', 'image-post3.webp', 'image-hero1.webp']) {
+            const doc = docs.find((doc) => doc.filename === filename)
+            assert.ok(doc, 'missing ' + filename)
+            const response = await fetch(base + '/api/media/file/' + filename)
+            assert.ok(response.ok, filename + ': HTTP ' + response.status)
+            const bytes = Buffer.from(await response.arrayBuffer())
+            assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF')
+            assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP')
+            console.log('PASS', filename)
+          }
+          console.log('PASS authenticated seed; unauthenticated seed denied; four WebP files served')
+          JS
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E tests against seeded disposable database
+        run: pnpm test:e2e --reporter=list --retries=0
