@@ -158,3 +158,8 @@ CI #15 (52310878682) passed authenticated Chromium dashboard and editor checks. 
 ### R2 restart qualification — PASS (2026-12-28)
 
 CI #20 (52314986169, commit e259320914fd4ce9d5beb5538e533a31440ba846) passed all steps. Synthetic media upload HTTP 201, byte-exact readback after Worker restart, deletion and subsequent HTTP 404, authenticated Chromium editor and editorial lifecycle passed. This establishes bounded local functional qualification, not direct physical object inspection or hosted service qualification. Next priority: reproducible candidate configuration, committed dependency lock, database migration strategy and zero-cost hosted DEV readiness; no deployment or account mutations authorized by this checkpoint.
+
+
+### PO direction — functional delivery first (2026-12-28)
+
+Reapply Start Small, Think Big. Prioritize the smallest functional online DEV delivery using the qualified Payload baseline and Cloudflare candidate. Reuse CI #20 evidence; avoid repeated general research and speculative optimization. Consolidate only configuration required for reproducible delivery. Hyperdrive and additional qualification must be justified by concrete runtime, security or cost requirements; defer nonblocking enhancements explicitly as NOT TESTED. Preserve security gates, zero additional costs, deployment approval, official Payload extension points and the subsequent multi-tenant milestone. Measure progress by working product capabilities, not documentation or CI volume.
