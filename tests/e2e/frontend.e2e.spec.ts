@@ -169,3 +169,25 @@ test('post fill image has a positioned parent', async ({ page }) => {
     return parent ? getComputedStyle(parent).position : 'missing'
   })).toMatch(/^(absolute|fixed|relative)$/)
 })
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`post hero image covers its hero at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('http://localhost:3000/posts/digital-horizons')
+    const image = page.locator('img[data-nimg="fill"][src*="image-post1.webp"]').first()
+    await expect(image).toBeVisible()
+    await expect.poll(() => image.evaluate((element) => {
+      const hero = element.closest('.relative.flex.items-end')
+      if (!hero) return false
+      const bounds = hero.getBoundingClientRect()
+      const actual = element.getBoundingClientRect()
+      return bounds.height >= window.innerHeight * 0.8 - 1 &&
+        bounds.width > 0 &&
+        Math.abs(actual.x - bounds.x) <= 1 &&
+        Math.abs(actual.y - bounds.y) <= 1 &&
+        Math.abs(actual.width - bounds.width) <= 1 &&
+        Math.abs(actual.height - bounds.height) <= 1 &&
+        getComputedStyle(element).objectFit === 'cover'
+    })).toBe(true)
+  })
+}
