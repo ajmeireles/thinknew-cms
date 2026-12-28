@@ -158,3 +158,14 @@ test.describe('Clickable post cards', () => {
     }
   })
 })
+
+
+test('post fill image has a positioned parent', async ({ page }) => {
+  await page.goto('http://localhost:3000/posts/digital-horizons')
+  const image = page.locator('img[data-nimg="fill"][src*="image-post1.webp"]').first()
+  await expect(image).toBeVisible()
+  await expect.poll(() => image.evaluate((element) => {
+    const parent = element.parentElement
+    return parent ? getComputedStyle(parent).position : 'missing'
+  })).toMatch(/^(absolute|fixed|relative)$/)
+})
