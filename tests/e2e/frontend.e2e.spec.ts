@@ -124,3 +124,35 @@ test.describe('Site theme preference', () => {
     await expect(root).toHaveAttribute('data-theme', 'dark')
   })
 })
+
+test.describe('Clickable post cards', () => {
+  const title = 'Digital Horizons: A Glimpse into Tomorrow'
+  const destination = 'http://localhost:3000/posts/digital-horizons'
+
+  test('clicking the card description navigates to the post', async ({ page }) => {
+    await page.goto('http://localhost:3000/posts')
+    await expect(page.locator('header').first()).toHaveAttribute('data-theme', 'light')
+    const card = page.getByRole('article').filter({
+      has: page.getByRole('link', { name: title, exact: true }),
+    })
+    await expect(card).toHaveCount(1)
+    const description = card.locator('p').first()
+    await expect(description).toBeVisible()
+    await description.click()
+    await expect(page).toHaveURL(destination)
+  })
+
+  test('modifier-click on the title preserves native new-tab navigation', async ({ page }) => {
+    await page.goto('http://localhost:3000/posts')
+    const link = page.getByRole('link', { name: title, exact: true })
+    const popupPromise = page.waitForEvent('popup')
+    await link.click({ modifiers: ['ControlOrMeta'] })
+    const popup = await popupPromise
+    try {
+      await expect(popup).toHaveURL(destination)
+      await expect(page).toHaveURL('http://localhost:3000/posts')
+    } finally {
+      await popup.close()
+    }
+  })
+})

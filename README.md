@@ -42,7 +42,7 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Official Website application baseline installed and locally tested with PostgreSQL 17. Phase 7 CI passed strict global ESLint, TypeScript, 9 integration tests and 10 Chromium E2E tests; Phase 9 CI passed 18 integration and 10 Chromium E2E tests, including demo seed safety and asset preflight. Standalone packaging qualification is pending. The inherited Dockerfile and `docker-compose.yml` are not qualified; use the documented `compose.local.yml` for local PostgreSQL. No production deployment or paid services approved.
+Official Website application baseline installed and locally tested with PostgreSQL 17. Phase 7 CI passed strict global ESLint, TypeScript, 9 integration tests and 10 Chromium E2E tests; Phase 9 CI passed 18 integration and 10 Chromium E2E tests, including demo seed safety and asset preflight. Optional standalone packaging passed the isolated Linux CI seed/media smoke test. Docker and production packaging remain unqualified. The inherited Dockerfile and `docker-compose.yml` are not qualified; use the documented `compose.local.yml` for local PostgreSQL. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
 
