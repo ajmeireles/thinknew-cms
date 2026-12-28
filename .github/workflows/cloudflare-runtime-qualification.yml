@@ -88,6 +88,10 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs"; const p="src/collections/Media.ts"; const s=fs.readFileSync(p,"utf8"); const i=s.indexOf("    adminThumbnail:"); if(i<0) throw Error("Media configuration changed"); fs.writeFileSync(p,s.slice(0,i)+"    crop: false,\n    focalPoint: false,\n  },\n}\n")'
           sed -i '/    const ogUrl = image.sizes?.og?.url/d; s/url = ogUrl ? serverUrl + ogUrl : serverUrl + image.url/url = serverUrl + image.url/' src/utilities/generateMeta.ts
           rm -f pg-probe.mjs pg-probe.json
+          pnpm add --save-exact pg@8.20.0
+          sed -i "1i import pg from 'pg'" src/payload.config.ts
+          sed -i '/  db: postgresAdapter({/a\    pg,' src/payload.config.ts
+
           pnpm exec payload generate:types
           git diff -- src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts
           pnpm exec tsc --noEmit
