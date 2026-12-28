@@ -42,7 +42,7 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Milestone A is qualified for a controlled local single-operator synthetic demonstration. [CI #24](https://github.com/ajmeireles/thinknew-cms/actions/runs/52266294074) passed all existing gates. Independent audit remains PARTIAL overall; residual findings are risk-triaged in [STATUS.md](docs/STATUS.md). Milestone B is active; see [product roadmap](docs/PROJECT.md). Optional standalone packaging is qualified only in disposable Linux CI. Inherited Dockerfile and docker-compose.yml are unqualified; use compose.local.yml for local PostgreSQL. No production deployment or paid services approved.
+Milestone A is qualified for a controlled local single-operator synthetic demonstration. [CI #24](https://github.com/ajmeireles/thinknew-cms/actions/runs/52266294074) passed all existing gates. Independent audit remains PARTIAL overall; residual findings are risk-triaged in [STATUS.md](docs/STATUS.md). Milestone B is complete within local demonstration scope (PO manual acceptance and CI #25); Milestone C is active; see [product roadmap](docs/PROJECT.md). Optional standalone packaging is qualified only in disposable Linux CI. Inherited Dockerfile and docker-compose.yml are unqualified; use compose.local.yml for local PostgreSQL. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
 
