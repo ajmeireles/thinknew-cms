@@ -66,3 +66,53 @@ describe('seed asset preflight', () => {
     expectNoMutation()
   })
 })
+
+describe('seed category creation barrier', () => {
+  it('does not start posts until every category creation has completed', async () => {
+    const container = Buffer.alloc(12)
+    container.write('RIFF', 0)
+    container.writeUInt32LE(4, 4)
+    container.write('WEBP', 8)
+    readFile.mockResolvedValue(container)
+
+    let releaseCategories!: () => void
+    const barrier = new Promise<void>((resolve) => { releaseCategories = resolve })
+    let completed = 0
+    const stop = new Error('stop at first post')
+    const create = vi.fn(async ({ collection }: { collection: string }) => {
+      if (collection === 'categories') {
+        await barrier
+        completed++
+      }
+      if (collection === 'posts') {
+        expect(completed).toBe(6)
+        throw stop
+      }
+      return { id: 1 }
+    })
+    const payload = {
+      logger: { info: vi.fn() },
+      updateGlobal: vi.fn(),
+      db: { deleteMany: vi.fn(), deleteVersions: vi.fn() },
+      collections: Object.fromEntries(
+        ['categories', 'media', 'pages', 'posts', 'forms', 'form-submissions', 'search'].map(
+          (name) => [name, { config: {} }],
+        ),
+      ),
+      delete: vi.fn(),
+      create,
+    } as unknown as Payload
+
+    const result = seed({ payload, req: {} as PayloadRequest }).catch((error: unknown) => error)
+    try {
+      await vi.waitFor(() => {
+        expect(create.mock.calls.filter(([arg]) => arg.collection === 'categories')).toHaveLength(6)
+      })
+      expect(create.mock.calls.some(([arg]) => arg.collection === 'posts')).toBe(false)
+    } finally {
+      releaseCategories()
+      await result
+    }
+    expect(await result).toBe(stop)
+  })
+})
