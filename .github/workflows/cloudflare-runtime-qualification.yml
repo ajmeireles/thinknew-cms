@@ -67,6 +67,11 @@ jobs:
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package.json","utf8")); p.scripts.build="cross-env NODE_OPTIONS=--max-old-space-size=8000 next build --webpack"; fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
       - name: Initialize disposable database using existing integration suite
         run: pnpm test:int
+      - name: Apply disposable Sharp-free Payload configuration
+        run: |
+          sed -i "/^import sharp from 'sharp'$/d; /^  sharp,$/d" src/payload.config.ts
+          node --input-type=module -e 'import fs from "node:fs"; const p="src/collections/Media.ts"; const s=fs.readFileSync(p,"utf8"); const i=s.indexOf("    adminThumbnail:"); if(i<0) throw Error("Media configuration changed"); fs.writeFileSync(p,s.slice(0,i)+"    crop: false,\n    focalPoint: false,\n  },\n}\n")'
+          git diff -- src/payload.config.ts src/collections/Media.ts
       - name: OpenNext build only — no deployment
         run: pnpm exec opennextjs-cloudflare build
       - name: Measure generated output
