@@ -180,3 +180,7 @@ Revision `65c89510bb5f0ab5f6dd771fa498ca09c1323a25` replaces the candidate branc
 ### Consolidated candidate — PASS (2026-12-28)
 
 [Run 52330404304](https://github.com/ajmeireles/thinknew-cms/actions/runs/52330404304), job 161847708071, revision 65c89510bb5f0ab5f6dd771fa498ca09c1323a25: all steps successful. Raw logs confirm initial migration applied in 324 ms, upload HTTP 201, R2 byte readback after restart and HTTP 404 after deletion, authenticated browser dashboard and editor. Dry-run bundle 19218.54 KiB, gzip 4381.10 KiB. Local simulated runtime only. Next gate: private hosted DEV configuration and explicit PO deployment authorization, including verified zero-cost resource constraints and access controls. No hosted resources created.
+
+### Hosted DEV preflight (2026-12-28)
+
+Read-only Cloudflare API checks confirm Workers and Access listing available; R2 listing returns HTTP 403 / code 10042, requiring product activation. R2 Standard free allowance is not a hard spending cap (https://developers.cloudflare.com/r2/pricing/). Do not activate usage-based billing without explicit PO approval. Preserve PostgreSQL and the qualified local candidate. Hosted deployment remains unauthorized; no resources or credentials changed.
