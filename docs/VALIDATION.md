@@ -106,3 +106,11 @@ Tracking: [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4). No m
 ## Phase 7 global lint diagnostic
 
 [Run 52250315216](https://github.com/ajmeireles/thinknew-cms/actions/runs/52250315216/job/161579833636) at `6cf49cd532b0d57b2337f4d28bf97a8cb38b9d42`: logs inspected, 9/9 integration and 9/9 E2E, TypeScript, targeted lint, build and seed smoke PASS. Global ESLint FAIL (exit 1, nonblocking diagnostic): Header/Component.client.tsx 28:47, providers/Theme/ThemeSelector/index.tsx 33:5, providers/Theme/index.tsx 51:5 (`react-hooks/set-state-in-effect`); collections/Posts/hooks/populateAuthors.ts 8:71 and tests/e2e/admin.e2e.spec.ts 8:38 (`@typescript-eslint/no-unused-vars`, warnings). Two unused bindings removed at `017a32d08b7f97cf5b01ceb59d02f8e8ca8af7ba`; new CI results pending. No rule suppression added. No merge or deployment.
+
+
+[Run 52251190812](https://github.com/ajmeireles/thinknew-cms/actions/runs/52251190812/job/161582617357) at `017a32d08b7f97cf5b01ceb59d02f8e8ca8af7ba`: raw logs inspected; 9/9 integration, 9/9 E2E, TypeScript, targeted lint, production build and authenticated seed/image smoke PASS. Global ESLint FAIL with exactly 3 errors and 0 warnings; unused bindings corrected.
+
+### Phase 7 candidate — React theme remediation
+
+- Base: `a2504fb9d6c69f5aa62021dac7fb93db1619935c`. Consolidate header theme retention in its existing provider rather than copying context to local state; null retains the last explicit theme. Preserve the deterministic initial header markup. Use React's [useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) to read site theme preferences from browser storage, with the same initial server/hydration snapshot. Synchronize the DOM attribute in an effect; selector derives its value from context. Automatic preference now follows media-query changes; persisted preference also follows storage events. No new dependency, core changes or lint rule suppression.
+- Retain existing header hydration/navigation and retention coverage; add E2E coverage for explicit light/dark choice, reload persistence, automatic reset and system color scheme changes. Change global lint from diagnostic to a blocking zero-warning check. Candidate validation PENDING. No merge or deployment.

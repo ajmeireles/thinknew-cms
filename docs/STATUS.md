@@ -1,7 +1,7 @@
 # Current checkpoint
 
 Date: 2026-12-28.
-Scope: official Website application baseline and seed image fix.
+Scope: official Website application baseline, seed image fix and global lint remediation.
 
 - Previous merged baseline: 51359d75971e6a881f7e3ec6072403cd12de93cc (PR #3).
 - Task branch: feat/official-website-baseline; [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4).
@@ -9,9 +9,10 @@ Scope: official Website application baseline and seed image fix.
 - Clickable-card ref correction: 1b19d80; Header regression baseline: 8eb6e23.
 - Phase 6: reviewed OpenHands seed image patch persisted at e53775b. Four committed WebP images replace mutable upstream URLs; seven regression tests added.
 - Standard free GitHub Actions runner validation added at 35cb142baa6da9621897c2e99f39920e1be426d4. [Run 52249188774](https://github.com/ajmeireles/thinknew-cms/actions/runs/52249188774) PASS: 9/9 integration, 9/9 E2E, TypeScript, targeted lint, production build and actual authenticated seed/image smoke test using only disposable PostgreSQL. Logs inspected.
-- Phase 7 diagnostic: run 52250315216 at 6cf49cd PASS 18/18 functional tests; global ESLint FAIL (3 errors, 2 warnings), logs inspected. Two unused bindings removed at 017a32d; validation pending. React hook findings remain open.
+- Phase 7 diagnostic: run 52250315216 at 6cf49cd PASS 18/18 functional tests; global ESLint FAIL (3 errors, 2 warnings), logs inspected. Two unused bindings removed at 017a32d; [run 52251190812](https://github.com/ajmeireles/thinknew-cms/actions/runs/52251190812) PASS 18/18 functional tests, global lint FAIL (3 errors, 0 warnings), raw logs inspected.
 - Phase 6 bounded implementation and verification complete; no merge or deployment. No new OpenHands conversation during Phase 6.
-- Next: verify CI for 017a32d; resolve the three React hook findings with hydration, preference persistence and header retention regression coverage; retain existing checks. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
+- Phase 7 candidate: remove redundant header state and preserve the last explicit header theme in its provider; use React's browser-store subscription with a deterministic server snapshot for site theme and selector. Add browser regression for explicit and automatic preference persistence; global ESLint is now a strict zero-warning gate. Automated qualification PENDING for this candidate.
+- Next: inspect the candidate CI logs, address any verified regression, and record actual results before proceeding to bounded packaging/security qualification. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
 - No production deployment or paid services approved. Never seed a real database.
 
 ## Handoff procedure

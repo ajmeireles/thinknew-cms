@@ -85,3 +85,42 @@ test.describe('Frontend Header', () => {
       .toBe('unchanged')
   })
 })
+
+test.describe('Site theme preference', () => {
+  test('persists explicit selection and restores automatic preference', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('http://localhost:3000/posts')
+    const selector = page.getByRole('combobox', { name: 'Select a theme' })
+    const root = page.locator('html')
+
+    await expect(selector).toHaveText('Auto')
+    await expect(root).toHaveAttribute('data-theme', 'light')
+
+    await selector.click()
+    await page.getByRole('option', { name: 'Dark', exact: true }).click()
+    await expect(selector).toHaveText('Dark')
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    expect(await page.evaluate(() => localStorage.getItem('payload-theme'))).toBe('dark')
+
+    await page.reload()
+    await expect(selector).toHaveText('Dark')
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+
+    await selector.click()
+    await page.getByRole('option', { name: 'Light', exact: true }).click()
+    await expect(selector).toHaveText('Light')
+    await expect(root).toHaveAttribute('data-theme', 'light')
+    expect(await page.evaluate(() => localStorage.getItem('payload-theme'))).toBe('light')
+
+    await selector.click()
+    await page.getByRole('option', { name: 'Auto', exact: true }).click()
+    await expect(selector).toHaveText('Auto')
+    expect(await page.evaluate(() => localStorage.getItem('payload-theme'))).toBeNull()
+
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    await page.reload()
+    await expect(selector).toHaveText('Auto')
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+  })
+})
