@@ -176,3 +176,7 @@ Next: execute the migration on a fresh disposable PostgreSQL 17 database and ver
 ### Consolidated candidate validation
 
 Revision `65c89510bb5f0ab5f6dd771fa498ca09c1323a25` replaces the candidate branch validation workflow with the existing CI #20 functional checks against committed configuration and frozen dependencies, adding initial migration execution on disposable PostgreSQL 17 before synthetic operator creation. Readback verified. Runtime and migration results remain pending; no deployment or cloud resource changes. The original baseline workflow is unchanged on its branch.
+
+### Consolidated candidate — PASS (2026-12-28)
+
+[Run 52330404304](https://github.com/ajmeireles/thinknew-cms/actions/runs/52330404304), job 161847708071, revision 65c89510bb5f0ab5f6dd771fa498ca09c1323a25: all steps successful. Raw logs confirm initial migration applied in 324 ms, upload HTTP 201, R2 byte readback after restart and HTTP 404 after deletion, authenticated browser dashboard and editor. Dry-run bundle 19218.54 KiB, gzip 4381.10 KiB. Local simulated runtime only. Next gate: private hosted DEV configuration and explicit PO deployment authorization, including verified zero-cost resource constraints and access controls. No hosted resources created.
