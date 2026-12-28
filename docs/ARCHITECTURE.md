@@ -22,5 +22,5 @@ Prefer existing Payload adapters and extension points. Do not introduce addition
 - PostgreSQL 17 in Docker, bound to localhost.
 - Application running locally on macOS with Node.js 24.24.0.
 - pnpm 11.28.6 with a committed dependency lockfile.
-- No functional customization or core modifications.
+- The original scaffold had no functional customization. Subsequent application-level safety, theme, navigation, seed and rendering corrections are tracked in [STATUS.md](STATUS.md); no core modifications.
 - No production infrastructure or deployment approved.
