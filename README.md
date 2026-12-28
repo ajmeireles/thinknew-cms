@@ -42,7 +42,7 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Official Website application baseline installed and locally tested with PostgreSQL 17. ESLint findings remain unresolved. No production deployment or paid services approved.
+Official Website application baseline installed and locally tested with PostgreSQL 17. Phase 7 CI passed strict global ESLint, TypeScript, 9 integration tests and 10 Chromium E2E tests; the next security qualification is pending. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
 
@@ -62,7 +62,7 @@ Prerequisites: compatible Node.js (tested with 24.24.0), Corepack and Docker.
 6. Open http://localhost:3000/admin and create the first administrator.
 
 The public frontend is available at http://localhost:3000.
-Demo seeding is optional and must only be used with disposable data.
+Demo seeding is disabled by default. To seed a disposable local database only, set `THINKNEW_ALLOW_DEMO_SEED=true` in `.env`, restart the application, sign in and use the dashboard seed action. Seeding deletes existing content; disable the flag and restart after use. Never enable it for real data.
 
 Never commit `.env` or expose the local development services publicly.
 See [validation results](docs/VALIDATION.md) for known limitations.

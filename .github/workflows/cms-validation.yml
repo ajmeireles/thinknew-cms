@@ -67,6 +67,8 @@ jobs:
       - name: Production build
         run: pnpm build
       - name: Production-mode seed and image smoke test (disposable database only)
+        env:
+          THINKNEW_ALLOW_DEMO_SEED: 'true'
         shell: bash
         run: |
           pnpm start --hostname 127.0.0.1 > /tmp/thinknew-cms-ci.log 2>&1 &
@@ -90,6 +92,12 @@ jobs:
           assert.ok(cookie, 'missing authentication cookie')
           const seeded = await fetch(base + '/next/seed', { method: 'POST', headers: { Cookie: cookie } })
           assert.ok(seeded.ok, 'seed HTTP ' + seeded.status + ': ' + await seeded.text())
+          const demoLogin = await fetch(base + '/api/users/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'demo-author@example.com', password: 'password' }),
+          })
+          assert.equal(demoLogin.ok, false, 'former fixed demo author credential must not work')
           const media = await fetch(base + '/api/media?limit=20')
           assert.ok(media.ok)
           const { docs } = await media.json()
