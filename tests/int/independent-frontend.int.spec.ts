@@ -1,7 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { test, expect } from 'vitest'
-// @ts-expect-error The independent JavaScript example intentionally has no TypeScript dependency.
 import { createFrontend } from '../../examples/independent-frontend/server.mjs'
 
 test('independent frontend handles backend failure without exposing response details', async () => {
