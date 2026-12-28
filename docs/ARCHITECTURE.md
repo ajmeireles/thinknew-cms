@@ -34,3 +34,10 @@ Alternatives: shared application/database with logical isolation (lowest operati
 ## Cloudflare DEV candidate (2026-12-28)
 
 The [upstream Cloudflare template at v3.97.0](https://github.com/payloadcms/payload/tree/v3.97.0/templates/with-cloudflare-d1) uses OpenNext 1.20.1, Wrangler ~4.116.0, D1 and R2, but its package manifest pins Payload 3.96.0. Do not copy those pins into the 3.97.0 Website baseline. Its README identifies unsupported Sharp image resizing and incomplete GraphQL support. Its paid-plan size rationale predates the documented 64 MiB uncompressed limit; Free CPU and runtime compatibility remain NOT_TESTED. Preserve native REST and existing PostgreSQL baseline. Evaluate an isolated no-deployment OpenNext build and local runtime qualification before choosing D1 or external PostgreSQL. Do not change database adapters or media semantics without evidence. See [infrastructure PR #6](https://github.com/ajmeireles/thinknew-infrastructure/pull/6). No remote bindings, migrations, secrets or paid resources in disposable tests.
+
+
+## DEV readiness after local runtime qualification
+
+CI #20 (52314986169) establishes a bounded local functional baseline with Payload 3.97.0, OpenNext 1.20.17, Wrangler 4.164.0, pg 8.20.0 and storage-r2 3.97.0. Preserve the PostgreSQL adapter for the next candidate; no D1 migration is justified by the observed results. Sharp resizing and cropping are unavailable in this candidate. Explicit driver injection and maxUses: 1 are qualified only for the tested local lifecycle. The runner-only R2 proxy is not a production contract.
+
+Before hosted DEV: commit reproducible application configuration and frozen dependencies; qualify native migrations on a fresh synthetic database; select a verified zero-cost PostgreSQL origin and assess Hyperdrive; verify account limits and private access including alternate hostname bypass; use separate DEV resources and secrets managed outside Git. Keep seed disabled and restrict access to the PO and authorized operators. Hosted CPU, concurrency, migration and access checks remain NOT TESTED. No deployment, resource creation or billing changes are authorized by this document.
