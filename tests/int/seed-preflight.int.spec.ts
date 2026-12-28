@@ -2,7 +2,10 @@ import type { Payload, PayloadRequest } from 'payload'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { readFile } = vi.hoisted(() => ({ readFile: vi.fn() }))
-vi.mock('fs/promises', () => ({ readFile }))
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>()
+  return { ...actual, default: { ...actual, readFile }, readFile }
+})
 
 import { seed } from '@/endpoints/seed'
 
