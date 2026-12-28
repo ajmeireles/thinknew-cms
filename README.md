@@ -42,7 +42,7 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Official Website application baseline installed and locally tested with PostgreSQL 17. Phase 7 CI passed strict global ESLint, TypeScript, 9 integration tests and 10 Chromium E2E tests; the next security qualification is pending. No production deployment or paid services approved.
+Official Website application baseline installed and locally tested with PostgreSQL 17. Phase 7 CI passed strict global ESLint, TypeScript, 9 integration tests and 10 Chromium E2E tests; Phase 8 CI also passed 15 integration and 10 Chromium E2E tests, including demo seed safety. Further security and packaging qualification is pending. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
 

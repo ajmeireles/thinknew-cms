@@ -47,6 +47,14 @@ export const readSeedImage = async (fileName: SeedImage): Promise<File> => {
   }
 
   const data = await readFile(path.join(seedAssetDir, fileName))
+  if (
+    data.length < 12 ||
+    data.subarray(0, 4).toString('ascii') !== 'RIFF' ||
+    data.subarray(8, 12).toString('ascii') !== 'WEBP' ||
+    data.readUInt32LE(4) + 8 !== data.length
+  ) {
+    throw new Error(`Invalid WebP seed image: ${fileName}`)
+  }
   return { name: fileName, data, mimetype: 'image/webp', size: data.byteLength }
 }
 
@@ -62,6 +70,14 @@ export const seed = async ({
   req: PayloadRequest
 }): Promise<void> => {
   payload.logger.info('Seeding database...')
+
+  // Preflight all local media before making any destructive database changes.
+  const [image1Buffer, image2Buffer, image3Buffer, hero1Buffer] = await Promise.all([
+    readSeedImage('image-post1.webp'),
+    readSeedImage('image-post2.webp'),
+    readSeedImage('image-post3.webp'),
+    readSeedImage('image-hero1.webp'),
+  ])
 
   // we need to clear the media directory before seeding
   // as well as the collections and globals
@@ -108,13 +124,6 @@ export const seed = async ({
   })
 
   payload.logger.info(`— Seeding media...`)
-
-  const [image1Buffer, image2Buffer, image3Buffer, hero1Buffer] = await Promise.all([
-    readSeedImage('image-post1.webp'),
-    readSeedImage('image-post2.webp'),
-    readSeedImage('image-post3.webp'),
-    readSeedImage('image-hero1.webp'),
-  ])
 
   const [demoAuthor, image1Doc, image2Doc, image3Doc, imageHomeDoc] = await Promise.all([
     payload.create({
