@@ -3,9 +3,9 @@
 Date: 2026-12-28.
 Scope: official Website application baseline and bounded demo seed safety.
 
-**Current state: Phase 14 audit received; technical triage in progress. Phase 13 is complete. Earlier pending entries below are historical, superseded by subsequent results.**
+**Current state: Milestone A qualified for controlled local synthetic demonstration; Milestone B preparation active. Historical Phase 14 remediation queue superseded by PO risk-based triage below.**
 
-Next permitted task: verify audit findings and prioritize minimal remediation; no production qualification.
+Next permitted task: prepare and verify local demonstration acceptance using existing README instructions; obtain specific authorization for any remote execution or deployment. No production qualification.
 
 - Previous merged baseline: 51359d75971e6a881f7e3ec6072403cd12de93cc (PR #3).
 - Task branch: feat/official-website-baseline; [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4).
@@ -68,3 +68,7 @@ OpenHands read-only audit of `ff6f88b0c94ec0742a0c95bcce7ed70b0c4da34a`, [conver
 - CI #23 (`52266072743`) repeated schema initialization failure on a different index (`forms_blocks_number_order_idx` already exists); rollback test again passed, including sentinel precondition. F02 RED remains unproven. Commit `02862c0e01dfa5abfe0ec8e067c23c5020e51004` sets Vitest fileParallelism false to serialize shared disposable PostgreSQL schema initialization, chosen as minimal reversible test-only change instead of restructuring suites. Runtime cost and effectiveness pending CI qualification. No production seed change.
 
 - CI #24 GREEN: 37/37 functional tests and all gates. Shared schema test isolation qualified for this run. F02 remains open: investigate whether empty array updates actually persist, and select a later injected failure with observable mutation; no speculative transaction change. See VALIDATION.md.
+
+## PO strategic reorientation — Milestone A closure
+
+Roadmap: [PROJECT.md](PROJECT.md). Baseline evidence: CI #24 at `02862c0e01dfa5abfe0ec8e067c23c5020e51004`, see VALIDATION.md. Independent audit remains PARTIAL overall; no P0 identified within restricted local single-operator synthetic scope. P1: F04 closed (random test identity); F14 substantially addressed (roadmap/checkpoint updated); F15 verify dashboard seed visibility in B. P2: F01 draft authorization (before third-party access), F02 seed atomicity (early regression passes, full rollback unqualified), F03 cross-request seed concurrency (single operator only), F05 roles (before D), F06 publication date (when editorial impact established), F08 media residue (storage design), F10 elevated reads (before tenant isolation), F11 generated types (schema changes), F13 CI governance (before integration), F16 coverage boundaries (risk-based). P3: F07 demo image metadata, F09 duplicated theme constants, F12 author query optimization, F17 serverless timeout, F18 informational transaction contracts. No blanket waiver; reclassify before expanding exposure or scope. Keep seed disabled during normal use; never real data. A closed for this bounded scope, not production or multi-tenant certification. B active: reuse local README/compose, verify admin login, create/edit draft, publish and public visibility, seed action absent and route denied when disabled. Actual PO instance not yet verified. No deployment, merge or new CI for documentation-only changes.
