@@ -42,6 +42,40 @@ The native fork retains its connection to the upstream. Original issues, pull re
 
 ## Current status
 
-Repository and documentation only. No application scaffold, database, infrastructure, production deployment, or new paid services have been chosen. Add the minimum real application structure once the first use case and deployment target are defined.
+Milestone A is qualified for a controlled local single-operator synthetic demonstration. [CI #24](https://github.com/ajmeireles/thinknew-cms/actions/runs/52266294074) passed all existing gates. Independent audit remains PARTIAL overall; residual findings are risk-triaged in [STATUS.md](docs/STATUS.md). Milestone B is complete within local demonstration scope (PO manual acceptance and CI #25); Milestone C is active; see [product roadmap](docs/PROJECT.md). Optional standalone packaging is qualified only in disposable Linux CI. Inherited Dockerfile and docker-compose.yml are unqualified; use compose.local.yml for local PostgreSQL. No production deployment or paid services approved.
 
 For engineering instructions, see [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For the current checkpoint, see [docs/STATUS.md](docs/STATUS.md), which links to the project records.
+
+## Local development
+
+Prerequisites: compatible Node.js (tested with 24.24.0), Corepack and Docker.
+
+1. Copy `.env.example` to `.env`.
+2. Replace all secret placeholders with independently generated secrets.
+   Use the same database password in POSTGRES_PASSWORD and DATABASE_URL.
+3. Start PostgreSQL:
+   `docker compose -p thinknew-cms -f compose.local.yml up -d`
+4. Install dependencies:
+   `corepack pnpm@11.28.6 install --frozen-lockfile`
+5. Start the application:
+   `corepack pnpm@11.28.6 dev --hostname 127.0.0.1`
+6. Open http://localhost:3000/admin and create the first administrator.
+
+The public frontend is available at http://localhost:3000.
+Demo seeding is disabled by default. To seed a disposable local database only, set `THINKNEW_ALLOW_DEMO_SEED=true` in `.env`, restart the application, sign in and use the dashboard seed action. Seeding deletes existing content; disable the flag and restart after use. Never enable it for real data.
+
+Never commit `.env` or expose the local development services publicly.
+See [validation results](docs/VALIDATION.md) for known limitations.
+
+## Milestone B — Local editorial demonstration
+
+Use the existing local development procedure above on the task branch, with a fresh disposable database and synthetic credentials. Check that ports 3000 and 5432 are available before starting; do not stop unrelated services or delete existing volumes. Keep the application and database bound to loopback. Optional demo seeding is a one-time setup step only; disable the flag and restart before editorial acceptance.
+
+Acceptance walkthrough:
+1. Open the frontend and sign in at /admin.
+2. Open Pages and create a uniquely named synthetic page. Choose a simple hero and add a Content block with a text marker.
+3. Save as draft. In a separate private browser window, check that its slug is not publicly visible.
+4. Edit the marker, publish, and verify the updated content at the public page URL.
+5. Confirm the dashboard seed action is absent. Do not invoke destructive seeding during normal use.
+
+Record the tested revision, results and any failure in STATUS.md. Automated REST/frontend acceptance is separate from manual editor acceptance. Do not record credentials, private content or screenshots containing secrets. No public hosting is required for this milestone.
