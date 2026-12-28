@@ -67,10 +67,6 @@ jobs:
           wc -c .open-next/worker.js
           pnpm exec wrangler deploy --dry-run --outdir /tmp/thinknew-cms-worker-dry-run
           du -sh /tmp/thinknew-cms-worker-dry-run
-      - name: Validate explicit DEV deployment configuration without publishing
-        run: |
-          pnpm exec wrangler deploy --config wrangler.dev.jsonc --dry-run --outdir /tmp/thinknew-cms-dev-dry-run
-          test -f .open-next/worker.js
       - name: Local workerd startup and HTTP smoke
         run: |
           pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 --var "DATABASE_URL:$DATABASE_URL" --var "PAYLOAD_SECRET:$PAYLOAD_SECRET" --var "PREVIEW_SECRET:$PREVIEW_SECRET" --var "CRON_SECRET:$CRON_SECRET" --var "NEXT_PUBLIC_SERVER_URL:http://127.0.0.1:8787" --var "THINKNEW_ALLOW_DEMO_SEED:false" > /tmp/worker-smoke.log 2>&1 &
@@ -199,3 +195,12 @@ jobs:
           } finally {await browser.close()}
           JS
           rm -f /tmp/worker-credentials.json
+      - name: Build and verify exact DEV origin without publishing
+        run: |
+          set -euo pipefail
+          export NEXT_PUBLIC_SERVER_URL="$(node -e 'const fs=require("node:fs"); const c=JSON.parse(fs.readFileSync("wrangler.dev.jsonc","utf8")); const u=new URL(c.vars.NEXT_PUBLIC_SERVER_URL); if(u.protocol!=="https:" || u.origin!==c.vars.NEXT_PUBLIC_SERVER_URL) throw Error("DEV origin must be HTTPS"); process.stdout.write(u.origin)')"
+          rm -rf .next .open-next
+          pnpm exec opennextjs-cloudflare build --config=wrangler.dev.jsonc
+          test -f .open-next/worker.js
+          node -e 'const assert=require("node:assert/strict"); const u=new URL(process.env.NEXT_PUBLIC_SERVER_URL); const m=require("./.next/images-manifest.json"); assert.ok(m.images.remotePatterns.some(p=>p.hostname===u.hostname && p.protocol===u.protocol.slice(0,-1)), "DEV image origin must match build target"); console.log("DEV image origin verified")'
+          pnpm exec wrangler deploy --config wrangler.dev.jsonc --dry-run --outdir /tmp/thinknew-cms-dev-dry-run
