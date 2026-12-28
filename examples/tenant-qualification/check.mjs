@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { buildConfig, getPayload } from 'payload'
 import { postgresAdapter } from '@payloadcms/db-postgres'
@@ -120,6 +123,40 @@ try {
     assert.equal(result.docs[0].title, 'Platform edit')
   }
   console.log('PASS D07 trusted tenant delivery excludes drafts and foreign content')
+  const servers = []
+  const children = []
+  try {
+    for (const [key, expected] of [['a', own], ['b', other]]) {
+      const backend = createServer(async (req, res) => {
+        if (req.method !== 'GET' || req.url !== '/api/pages?where%5B_status%5D%5Bequals%5D=published&select%5Btitle%5D=true&select%5Bslug%5D=true&select%5B_status%5D=true&depth=0&limit=100') {
+          res.writeHead(404).end()
+          return
+        }
+        try {
+          const result = await publishedContent(key)
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ docs: result.docs.map(doc => ({ title: doc.title, slug: String(doc.id), _status: 'published' })) }))
+        } catch {
+          res.writeHead(502).end()
+        }
+      })
+      servers.push(backend)
+      backend.listen(0, '127.0.0.1')
+      await once(backend, 'listening')
+      const child = spawn(process.execPath, ['--input-type=module', '-e', "import { createFrontend } from './examples/independent-frontend/server.mjs'; const server = createFrontend({backend:process.env.CONTENT_URL}); server.listen(0,'127.0.0.1',()=>console.log(server.address().port))"], { env: { CONTENT_URL: 'http://127.0.0.1:' + backend.address().port }, stdio: ['ignore', 'pipe', 'inherit'] })
+      children.push(child)
+      const port = await Promise.race([once(child.stdout, 'data').then(([data]) => Number(String(data).trim())), once(child, 'exit').then(() => { throw new Error('Frontend exited') })])
+      const response = await fetch('http://127.0.0.1:' + port, { signal: AbortSignal.timeout(5000) })
+      assert.equal(response.status, 200)
+      const html = await response.text()
+      assert.ok(html.includes('(' + expected.id + ')'))
+      assert.ok(!html.includes('(' + (key === 'a' ? other.id : own.id) + ')'))
+      assert.ok(!html.includes('Private draft'))
+    }
+    console.log('PASS D08 independent frontend processes receive only assigned published content')
+  } finally {
+    for (const child of children) child.kill()
+    for (const server of servers) await new Promise(resolve => server.close(resolve))
+  }
 } finally {
   await payload.destroy()
 }
