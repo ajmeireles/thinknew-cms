@@ -92,6 +92,7 @@ jobs:
           pnpm add --save-dev --save-exact @types/pg@8.20.0
           sed -i "1i import pg from 'pg'" src/payload.config.ts
           sed -i '/  db: postgresAdapter({/a\    pg,' src/payload.config.ts
+          sed -i '/    pool: {/a\      maxUses: 1,' src/payload.config.ts
 
           pnpm exec payload generate:types
           git diff -- src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts
