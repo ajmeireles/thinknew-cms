@@ -126,3 +126,7 @@ Run 52301892367 failed before compilation because pnpm blocked workerd's postins
 ### Cloudflare build qualification — PASS (bounded)
 
 Run 52302434531, job 161752374591, revision 667697c23f31fbc5ea780fc948a512ddc4b67212: 23/23 integration tests, OpenNext build and Wrangler deploy --dry-run passed. Total Upload 19313.91 KiB / gzip 4392.17 KiB; 155 static assets. Generated directory 65M is not the Worker upload size. Warnings include direct eval, impossible typeof, older compatibility date, deprecated dependencies and missing email adapter. Runtime startup, request CPU, native Sharp behavior, database connectivity under workerd, persistent media and actual Free entitlement remain NOT TESTED. Next: isolated local workerd startup and HTTP smoke using disposable PostgreSQL; no remote bindings or deployment.
+
+### Local workerd qualification follow-up
+
+Run 52303364993 (job 161755497894) passed integration, build and dry-run but failed the first frontend HTTP smoke with repeated HTTP 500: `Unexpected loadManifest(/.next/server/preview-props.json) call!`. Admin and REST checks were not reached. Runtime qualification remains FAIL for the tested combination. Candidate revision a0f36d55c4a283f285364eb70ba0e1e40d0c0485 changes only disposable tooling to OpenNext 1.20.17 and Wrangler 4.164.0, preserving Payload 3.97.0 and Next 16.4.6. Run 52304178331 is in progress; candidate compatibility is not yet established. No deployment or remote bindings.
