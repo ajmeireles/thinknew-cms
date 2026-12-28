@@ -1,0 +1,70 @@
+name: Cloudflare runtime qualification
+on:
+  push:
+    branches: [test/cloudflare-runtime-qualification]
+    paths:
+      - '.github/workflows/cloudflare-runtime-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-runtime-qualification
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cms_ci
+          POSTGRES_PASSWORD: cms_ci_disposable
+          POSTGRES_DB: cms_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cms_ci -d cms_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      DATABASE_URL: postgresql://cms_ci:cms_ci_disposable@127.0.0.1:5432/cms_ci
+      PAYLOAD_SECRET: ci-only-disposable-payload-secret
+      PREVIEW_SECRET: ci-only-disposable-preview-secret
+      CRON_SECRET: ci-only-disposable-cron-secret
+      NEXT_PUBLIC_SERVER_URL: http://localhost:3000
+      THINKNEW_ALLOW_DEMO_SEED: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install baseline and exact candidate tooling
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm install --frozen-lockfile
+          pnpm add --save-dev --save-exact @opennextjs/cloudflare@1.20.1 wrangler@4.116.0
+          pnpm install --frozen-lockfile
+          sha256sum package.json pnpm-lock.yaml
+      - name: Prepare disposable configuration
+        run: |
+          printf '%s\n' "import { defineCloudflareConfig } from '@opennextjs/cloudflare/config'" "export default defineCloudflareConfig({})" > open-next.config.ts
+          cat > wrangler.jsonc <<'JSON'
+          {"name":"thinknew-cms-ci-only","main":".open-next/worker.js","compatibility_date":"2025-08-15","compatibility_flags":["nodejs_compat","global_fetch_strictly_public"],"assets":{"directory":".open-next/assets","binding":"ASSETS"}}
+          JSON
+          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package.json","utf8")); p.scripts.build="cross-env NODE_OPTIONS=--max-old-space-size=8000 next build --webpack"; fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+      - name: OpenNext build only — no deployment
+        run: pnpm exec opennextjs-cloudflare build
+      - name: Measure generated output
+        run: |
+          test -f .open-next/worker.js
+          du -sh .open-next .open-next/server-functions .open-next/assets
+          wc -c .open-next/worker.js
+          pnpm exec wrangler deploy --dry-run --outdir /tmp/thinknew-cms-worker-dry-run
+          du -sh /tmp/thinknew-cms-worker-dry-run
