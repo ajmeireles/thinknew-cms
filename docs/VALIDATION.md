@@ -156,3 +156,5 @@ Tracking: [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4). No m
 ## Phase 12 — seed category completion barrier
 
 - Phase 12 regression [CI #13](https://github.com/ajmeireles/thinknew-cms/actions/runs/52258807616/job/161607346223) at `45f4ed03edff1d1e13c4de183c250c0ceb7531d9`: raw logs inspected; TypeScript and strict lint PASS, 18/19 integration PASS; new barrier test FAIL at line 111:77 (posts started before category completion). Build, E2E and smoke skipped. Minimal correction spreads category promises into the existing Promise.all at [b877720](https://github.com/ajmeireles/thinknew-cms/commit/b87772018b243a280b8b7a40b828483f3ec99217). Requalification PENDING.
+
+- Phase 12 complete. [CI #14](https://github.com/ajmeireles/thinknew-cms/actions/runs/52259306143/job/161608987420) at `b87772018b243a280b8b7a40b828483f3ec99217`: raw logs inspected; 19/19 integration, 12/12 Chromium E2E, TypeScript, strict lint, build, disposable seed/media and isolated standalone PASS (31/31). Category barrier regression passes. Existing Next.js image fill/static parent warnings remain. No production qualification.
