@@ -1,7 +1,11 @@
 # Current checkpoint
 
 Date: 2026-12-28.
-Scope: official Website application baseline, global lint remediation and bounded demo seed safety.
+Scope: official Website application baseline and bounded demo seed safety.
+
+**Current state: Phase 14 audit received; technical triage in progress. Phase 13 is complete. Earlier pending entries below are historical, superseded by subsequent results.**
+
+Next permitted task: verify audit findings and prioritize minimal remediation; no production qualification.
 
 - Previous merged baseline: 51359d75971e6a881f7e3ec6072403cd12de93cc (PR #3).
 - Task branch: feat/official-website-baseline; [Draft PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4).
@@ -20,7 +24,7 @@ Scope: official Website application baseline, global lint remediation and bounde
 - Phase 12 regression [CI #13](https://github.com/ajmeireles/thinknew-cms/actions/runs/52258807616/job/161607346223) at `45f4ed03edff1d1e13c4de183c250c0ceb7531d9`: raw logs inspected; TypeScript and strict lint PASS, 18/19 integration PASS; new barrier test FAIL at line 111:77 (posts started before category completion). Build, E2E and smoke skipped. Minimal correction spreads category promises into the existing Promise.all at [b877720](https://github.com/ajmeireles/thinknew-cms/commit/b87772018b243a280b8b7a40b828483f3ec99217). Requalification PENDING.
 - Phase 12 complete. [CI #14](https://github.com/ajmeireles/thinknew-cms/actions/runs/52259306143/job/161608987420) at `b87772018b243a280b8b7a40b828483f3ec99217`: raw logs inspected; 19/19 integration, 12/12 Chromium E2E, TypeScript, strict lint, build, disposable seed/media and isolated standalone PASS (31/31). Category barrier regression passes. Existing Next.js image fill/static parent warnings remain. No production qualification.
 - Phase 13 started: CI #14 raw logs show repeated image-post1.webp fill/static parent warnings. ImageMedia renders NextImage inside picture; added Chromium computed parent position regression at `2c2d1870f42420e654797cc9fecab6d414f67eb6`. No application correction yet; CI evidence PENDING.
-- Next: inspect regression CI logs, confirm selector and actual computed position, then select minimal justified correction. Independent review, wider security, hosting and deployment decisions remain open. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
+- Historical next action (completed in Phase 13): inspect regression CI logs, confirm selector and actual computed position, then select minimal justified correction. Independent review, wider security, hosting and deployment decisions remain open. Production packaging, production security, product license, business requirements and full continuity qualification remain pending.
 - No production deployment or paid services approved. Never seed a real database.
 
 ## Handoff procedure
@@ -42,3 +46,7 @@ At session start read [AGENTS.md](../AGENTS.md), this checkpoint and the relevan
 - RED confirmed: CI #18 run 52261576682 job 161616538593, raw logs inspected; TypeScript and strict lint PASS; 19/20 integration, new deletion barrier fails at line 149 (peak 7, expected 1). Subsequent steps skipped. Correction `13e043dafe9457a8acd5d95ffc601504d400be21` serializes collection and version deletion loops, retaining existing order and scope. GREEN and actual standalone reseed qualification pending; concurrent independent seed requests remain unqualified.
 
 - Phase 13 complete within disposable Linux/PostgreSQL scope. [CI #19](https://github.com/ajmeireles/thinknew-cms/actions/runs/52261756761/job/161617125578) at `13e043dafe9457a8acd5d95ffc601504d400be21`: raw logs inspected; 20/20 integration, 15/15 Chromium E2E (390x844 and 1440x900 geometry), strict lint, TypeScript, build, seed/media and isolated standalone startup/authentication/reseed/four media responses PASS (35/35 functional tests). No deadlock or invalid-position warning in retrieved logs. CI #17 exposed pages/media deletion deadlock; CI #18 deterministic RED peak 7 expected 1; serialized collection/version deletion now GREEN. Concurrent independent seed requests, pixel equivalence, other browsers and production remain NOT TESTED. Next: review canonical scope and independent review requirements before selecting another justified increment.
+
+## Phase 14 — Independent audit received
+
+OpenHands read-only audit of `ff6f88b0c94ec0742a0c95bcce7ed70b0c4da34a`, [conversation](https://app.all-hands.dev/canvas/conversations/8a9626f57e464d5c95fbc20a004fdd29), initial report and continuation recovered. Auditor reports 5 PASS / 10 PARTIAL dimensions, overall PARTIAL; 35 functional tests from CI #19, not a production certification. Findings F01 draft authorization, F02 seed atomicity, F03 cross-request concurrency, F04 fixed E2E credential, F05 roles (future scope), F06 publication date, F07 image metadata, F08 media residue, F09 theme duplication, F10 elevated reads, F11 type generation, F12 author queries, F13 CI governance, F14 documentation drift, F15 dashboard gating, F16 coverage boundaries, F17 timeout, F18 transaction API clarification (informational). Auditor reports all 12 skill files identical to upstream v3.97.0. Coordinator independently inspected F04 helper, F06 hook and F02 route; runtime consequences and remaining findings require verification. Do not assume proposed transaction callback or advisory-lock API is supported. Preserve disposable-only seed restriction. Next: triage and verify version-matched contracts; prioritize bounded credential isolation and demonstrated risks before broader changes. No new OpenHands conversation for continuation; no code changes or new CI in this checkpoint.
