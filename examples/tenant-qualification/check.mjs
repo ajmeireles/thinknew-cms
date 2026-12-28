@@ -108,7 +108,7 @@ try {
   }
   await assert.rejects(publishedContent(undefined))
   await assert.rejects(publishedContent('unknown'))
-  assert.equal((await payload.find({ collection: 'articles', overrideAccess: false })).totalDocs, 0)
+  await assert.rejects(payload.find({ collection: 'articles', overrideAccess: false }), { status: 403 })
   console.log('PASS D06 missing/unknown tenant and direct anonymous access denied')
   for (const [key, expected] of [['a', own], ['b', other]]) {
     const result = await publishedContent(key)
