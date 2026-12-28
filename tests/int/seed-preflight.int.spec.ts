@@ -35,11 +35,16 @@ describe('seed asset preflight', () => {
   }
 
   it('does not mutate the database when a seed asset cannot be read', async () => {
-    const actual = await vi.importActual<typeof import('fs/promises')>('fs/promises')
+    // The other reads return a structurally valid synthetic RIFF header.
+    // Actual committed WebP bytes are exercised by seed-assets.int.spec.ts.
+    const container = Buffer.alloc(12)
+    container.write('RIFF', 0)
+    container.writeUInt32LE(4, 4)
+    container.write('WEBP', 8)
     readFile.mockImplementation((fileName: string) =>
       fileName.endsWith('image-hero1.webp')
         ? Promise.reject(new Error('missing fixture'))
-        : actual.readFile(fileName),
+        : Promise.resolve(container),
     )
     await expect(seed({ payload, req })).rejects.toThrow('missing fixture')
     expectNoMutation()
