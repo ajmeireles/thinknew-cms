@@ -152,6 +152,20 @@ jobs:
           assert.equal((await call(query)).docs.length,0)
           await call('/api/pages/'+id,'PATCH',{title:'Worker published',layout,_status:'published'},token)
           assert.equal((await call(query)).docs[0]?.title,'Worker published')
+          const publicPage = await fetch(base+'/'+slug,{signal:AbortSignal.timeout(30000)})
+          assert.equal(publicPage.status,200)
+          assert.ok((await publicPage.text()).includes('Worker published'))
+          const {spawn} = await import('node:child_process')
+          const independent = spawn(process.execPath,['examples/independent-frontend/server.mjs'],{env:{...process.env,THINKNEW_CONTENT_URL:base},stdio:'inherit'})
+          try {
+            let html
+            for(let i=0;i<20;i++){
+              try {const r=await fetch('http://127.0.0.1:3300',{signal:AbortSignal.timeout(5000)}); if(r.ok){html=await r.text();break}} catch {}
+              await new Promise(resolve=>setTimeout(resolve,500))
+            }
+            assert.ok(html?.includes('Worker published'),'Independent frontend must render published content')
+          } finally {independent.kill()}
+
           await call('/api/pages/'+id,'DELETE',undefined,token)
           assert.equal((await call(query)).docs.length,0)
           JS
