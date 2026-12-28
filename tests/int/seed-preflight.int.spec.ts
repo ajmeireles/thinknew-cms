@@ -116,3 +116,36 @@ describe('seed category creation barrier', () => {
     expect(await result).toBe(stop)
   })
 })
+
+describe('seed collection deletion barrier', () => {
+  it('does not overlap destructive collection deletions', async () => {
+    const container = Buffer.alloc(12)
+    container.write('RIFF', 0)
+    container.writeUInt32LE(4, 4)
+    container.write('WEBP', 8)
+    readFile.mockResolvedValue(container)
+    let active = 0
+    let peak = 0
+    const stop = new Error('stop after collection cleanup')
+    const deleteMany = vi.fn(async () => {
+      active++
+      peak = Math.max(peak, active)
+      await Promise.resolve()
+      active--
+    })
+    const payload = {
+      logger: { info: vi.fn() },
+      updateGlobal: vi.fn(),
+      db: { deleteMany, deleteVersions: vi.fn() },
+      collections: Object.fromEntries(
+        ['categories', 'media', 'pages', 'posts', 'forms', 'form-submissions', 'search'].map(
+          (name) => [name, { config: {} }],
+        ),
+      ),
+      delete: vi.fn().mockRejectedValue(stop),
+    } as unknown as Payload
+    await expect(seed({ payload, req: {} as PayloadRequest })).rejects.toBe(stop)
+    expect(deleteMany).toHaveBeenCalledTimes(7)
+    expect(peak).toBe(1)
+  })
+})
