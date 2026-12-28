@@ -22,3 +22,5 @@ Record durable decisions once, with rationale and links to supporting evidence o
 | D014 | Serialize destructive seed collection and version deletion | Phase 13; real PostgreSQL deadlock in CI #17, deterministic RED in #18, GREEN in [CI #19](https://github.com/ajmeireles/thinknew-cms/actions/runs/52261756761/job/161617125578). Cross-request concurrency remains unqualified. |
 
 Open decisions: product license, business-specific requirements, production database and storage, hosting and deployment architecture. No production approval is implied.
+
+- D015 — PO strategic reorientation: close bounded technology qualification and prioritize functional product milestones A–E under SSBT. Risk-based audit triage in STATUS.md; roadmap in PROJECT.md. Local single-operator synthetic demonstration first, no public exposure or production approval. Deferred findings must be reassessed at scope transitions. Existing gates and authorization boundaries remain intact.
