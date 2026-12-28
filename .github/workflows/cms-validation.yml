@@ -2,6 +2,7 @@ name: Cloudflare DEV candidate validation
 on:
   push:
     branches: [feat/cloudflare-dev-candidate]
+    tags: ['cms-dev-release-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +13,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      release_sha256: ${{ steps.package.outputs.sha256 }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -220,3 +223,84 @@ jobs:
           console.log('DEV image origin and four negative hostname checks PASS')
           JS
           pnpm exec wrangler deploy --config wrangler.dev.jsonc --dry-run --outdir /tmp/thinknew-cms-dev-dry-run
+      - name: Validate version upload and package qualified build
+        id: package
+        run: |
+          set -euo pipefail
+          pnpm exec wrangler versions upload --config wrangler.dev.jsonc --dry-run --strict --keep-vars --outdir "$RUNNER_TEMP/cms-dev-version-dry-run"
+          mkdir -p "$RUNNER_TEMP/cms-dev-release" "$RUNNER_TEMP/cms-dev-package-check"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/cms-dev-release/REVISION"
+          tar -czf "$RUNNER_TEMP/cms-dev-release/cms-dev.tar.gz" .open-next wrangler.dev.jsonc
+          tar -xzf "$RUNNER_TEMP/cms-dev-release/cms-dev.tar.gz" -C "$RUNNER_TEMP/cms-dev-package-check"
+          cmp wrangler.dev.jsonc "$RUNNER_TEMP/cms-dev-package-check/wrangler.dev.jsonc"
+          cmp .open-next/worker.js "$RUNNER_TEMP/cms-dev-package-check/.open-next/worker.js"
+          test -d "$RUNNER_TEMP/cms-dev-package-check/.open-next/assets"
+          printf 'sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/cms-dev-release/cms-dev.tar.gz" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer qualified release package
+        if: ${{ github.repository == 'ajmeireles/thinknew-cms' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cms-dev-release-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cms-dev-release
+          path: ${{ runner.temp }}/cms-dev-release/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  upload-dev-version:
+    needs: build
+    if: ${{ github.repository == 'ajmeireles/thinknew-cms' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cms-dev-release-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cms-dev
+    steps:
+      - name: Fail closed unless release explicitly enabled
+        env:
+          CMS_DEV_RELEASE_ENABLED: ${{ vars.CMS_DEV_RELEASE_ENABLED }}
+        run: |
+          test "$CMS_DEV_RELEASE_ENABLED" = true || { echo "DEV release disabled"; exit 1; }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install committed dependencies
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cms-dev-release
+          path: ${{ runner.temp }}/cms-dev-release
+      - name: Verify build provenance and exact target
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.release_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cms-dev-release"
+          test "$(cat REVISION)" = "$GITHUB_SHA"
+          test -n "$EXPECTED_SHA256"
+          printf '%s  cms-dev.tar.gz\n' "$EXPECTED_SHA256" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/cms-dev-extracted"
+          tar -xzf cms-dev.tar.gz -C "$RUNNER_TEMP/cms-dev-extracted"
+          cd "$GITHUB_WORKSPACE"
+          cmp wrangler.dev.jsonc "$RUNNER_TEMP/cms-dev-extracted/wrangler.dev.jsonc"
+          node -e 'const c=require("node:fs").readFileSync("wrangler.dev.jsonc","utf8"); const x=JSON.parse(c); if(x.name!=="thinknew-cms-dev" || x.workers_dev!==false || x.preview_urls!==false || x.vars.NEXT_PUBLIC_SERVER_URL!=="https://cms-dev.thinknew.pt") process.exit(1)'
+          test ! -e .open-next
+          mv "$RUNNER_TEMP/cms-dev-extracted/.open-next" .open-next
+          test -f .open-next/worker.js
+          test -d .open-next/assets
+      - name: Upload version without changing traffic
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          export WRANGLER_SEND_METRICS=false
+          if ! pnpm exec wrangler versions upload --config wrangler.dev.jsonc --strict --keep-vars --message "$GITHUB_SHA" > "$RUNNER_TEMP/cms-dev-version-upload.log" 2>&1; then
+            echo "Version upload failed; inspect authorized provider status."
+            exit 1
+          fi
+          echo "DEV version uploaded; traffic unchanged. Verify provider version and deployment before promotion."
