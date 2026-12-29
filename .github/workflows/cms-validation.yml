@@ -51,6 +51,8 @@ jobs:
         run: |
           npm install --global pnpm@11.28.6
           pnpm install --frozen-lockfile
+      - name: Test bounded upload diagnostics
+        run: node scripts/cms-upload-diagnostics.test.mjs
       - name: Validate source
         run: |
           pnpm exec tsc --noEmit
@@ -319,7 +321,7 @@ jobs:
           node -e 'const fs=require("node:fs"); const keys=["DATABASE_URL","PAYLOAD_SECRET","PREVIEW_SECRET","CRON_SECRET"]; const missing=keys.filter(k=>!process.env[k]); if(missing.length){console.error("Missing runtime secrets: "+missing.join(", "));process.exit(1)} fs.writeFileSync(process.argv[1],JSON.stringify(Object.fromEntries(keys.map(k=>[k,process.env[k]]))),{mode:0o600,flag:"wx"})' "$runtime_dir/secrets.json"
           if ! pnpm exec wrangler versions upload --config wrangler.dev.jsonc --strict --keep-vars --secrets-file "$runtime_dir/secrets.json" --message "$GITHUB_SHA" > "$runtime_dir/upload.log" 2>&1; then
             echo "Version upload failed; sanitized diagnostic categories follow."
-            node -e 'const fs=require("node:fs"); const s=fs.readFileSync(process.argv[1],"utf8"); const checks=[["authentication",/authentication error|invalid api token|unauthorized/i],["permission",/permission denied|forbidden|not authorized/i],["size",/script too large|worker size limit|exceeds.*size limit/i],["network",/fetch failed|EPIPE|ECONNRESET|ETIMEDOUT/i],["conflict",/conflicting remote changes/i],["validation",/validation error|startup time|script validation/i]]; const found=checks.filter(([,p])=>p.test(s)).map(([k])=>k); console.log("Diagnostic categories: "+(found.join(", ")||"unknown")); const codes=[...new Set([...s.matchAll(/\[code:\s*(\d{4,6})\]/gi)].map(m=>m[1]))]; console.log("Provider error codes: "+(codes.join(", ")||"unavailable"));' "$runtime_dir/upload.log"
+            node scripts/cms-upload-diagnostics.mjs "$runtime_dir/upload.log"
             exit 1
           fi
           echo "DEV version uploaded; traffic unchanged. Verify provider version and deployment before promotion."
