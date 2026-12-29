@@ -8,7 +8,7 @@ Use the [Payload contribution guide](https://github.com/payloadcms/payload/blob/
 4. Implement the smallest sufficient change on a separate branch.
 5. Run relevant available checks. For bug fixes, demonstrate regression coverage where practical. Record actual results and omitted checks.
 6. Review the diff, including confidentiality, access control, unnecessary complexity and compatibility.
-7. Update relevant decisions and the continuity checkpoint; submit a pull request. Do not treat submission as approval.
+7. Persist meaningful increments, decisions, test results and blockers in their existing canonical locations as work progresses; update the continuity checkpoint when state or next action changes and before handoff. Submit a pull request. Do not treat submission as approval.
 
 GitHub issues and pull requests track tasks and changes; link them instead of duplicating their contents. Human and AI contributors follow the same acceptance criteria. No provider-specific instructions should duplicate canonical rules. Add tool-specific adapters only when needed. No paid automation or production deployment without approval.
 

@@ -1,5 +1,25 @@
 # Current checkpoint
 
+Date: 2026-12-29. Scope: Cloudflare private DEV candidate; Milestone D synthetic multi-tenant qualification.
+
+- Active [Draft PR #6](https://github.com/ajmeireles/thinknew-cms/pull/6), branch `feat/cloudflare-dev-candidate`. Verify live head before resuming. Prior [PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4) remains historical candidate context, not the next task.
+- Payload 3.97.0 official Website template; local application and candidate CI qualified within their recorded scope. [Candidate CI](https://github.com/ajmeireles/thinknew-cms/actions/runs/52507885171) and [evidence](https://github.com/ajmeireles/thinknew-cms/pull/6#issuecomment-8183730207).
+- Hosted initial DEV migration PASS at `fc269a44a56c74be0c89003e171c018da55ebdf1`: [migration-only CI](https://github.com/ajmeireles/thinknew-cms/actions/runs/52509581673), [postcondition evidence](https://github.com/ajmeireles/thinknew-cms/pull/6#issuecomment-8183833060). 66 public base tables, one initial migration in batch 1. Do not repeat migration. Build and upload skipped.
+- Dedicated DEV Worker remains on placeholder baseline per [infrastructure readback](https://github.com/ajmeireles/thinknew-infrastructure/pull/6#issuecomment-8183851940). Hosted version upload, authenticated runtime smoke, promotion and recovery execution NOT TESTED. Anonymous custom-domain Access denial is bounded evidence, not proof of all preview paths.
+- Next permitted task: verify DEV workers.dev and version-preview exposure, Access coverage and exact candidate configuration; resolve any gap within existing authority before requesting explicit upload-only approval. Keep release disabled; no release tag, upload, promotion, production deployment, merge or additional spending without applicable approval.
+- Transverse dependencies: [Infrastructure PR #6](https://github.com/ajmeireles/thinknew-infrastructure/pull/6) at reviewed revision `2e5241a29374cbe4a883ce21814940c4542e7f83` owns reusable hosting qualification and financial policy. Prefer free quotas; report reason, incremental cost, billing basis and alternatives before additional expenditure. No absolute provider hard cap prerequisite. Existing gates remain. [Connectors PR #2](https://github.com/ajmeireles/thinknew-connectors/pull/2) reviewed for scope; no connector dependency blocks this increment. Do not start live connector tasks.
+- Continuity update: documentation only; independent cold replay pending. Historical entries below are evidence, not current instructions.
+
+## Handoff procedure
+
+At session start follow AGENTS.md and CONTRIBUTING.md, verify live Git revision, relevant Issues/PRs and evidence; use GitHub rather than prior chat memory as authority. Persist meaningful increments, decisions, validation results and blockers as they occur, in their existing canonical locations. Refresh this checkpoint whenever the current state or next action changes and before handoff. Link relevant transverse dependencies and contributions rather than duplicating their records. Preserve history in Git and existing evidence; never include secrets. Apply the original Payload engineering practices and existing authorization gates.
+
+---
+
+## Historical checkpoint records (superseded as current instructions)
+
+### Previous checkpoint (2026-12-28)
+
 Date: 2026-12-28.
 Scope: official Website application baseline and bounded demo seed safety.
 
