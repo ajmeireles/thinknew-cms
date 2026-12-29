@@ -52,7 +52,9 @@ jobs:
           npm install --global pnpm@11.28.6
           pnpm install --frozen-lockfile
       - name: Test bounded upload diagnostics
-        run: node scripts/cms-upload-diagnostics.test.mjs
+        run: |
+          node scripts/cms-upload-diagnostics.test.mjs
+          node scripts/cms-dev-upload-baseline.mjs --self-test
       - name: Validate source
         run: |
           pnpm exec tsc --noEmit
@@ -300,7 +302,7 @@ jobs:
           test -d .open-next/assets
       - name: Upload version without changing traffic
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEV_UPLOAD_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PAYLOAD_SECRET: ${{ secrets.PAYLOAD_SECRET }}
@@ -310,6 +312,7 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node scripts/cms-dev-upload-baseline.mjs --hosted
           export WRANGLER_SEND_METRICS=false
           export WRANGLER_LOG_SANITIZE=true
           export WRANGLER_LOG=debug
@@ -326,7 +329,7 @@ jobs:
             node scripts/cms-upload-diagnostics.mjs "$runtime_dir/upload.log" "$runtime_dir/wrangler.log"
             exit 1
           fi
-          echo "DEV version uploaded; traffic unchanged. Verify provider version and deployment before promotion."
+          echo "DEV upload command completed; verify provider version and unchanged traffic before promotion."
 
   migrate-dev-database:
     if: ${{ github.repository == 'ajmeireles/thinknew-cms' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cms-dev-release-migration-') }}
