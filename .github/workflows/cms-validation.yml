@@ -59,15 +59,17 @@ jobs:
         run: |
           pnpm exec tsc --noEmit
           pnpm exec eslint src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts --max-warnings=0
+          env -u THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import config from "./src/payload.config.ts"; assert.equal((await config).auth.passwordHashIterations,600000)'
+          THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS=100000 node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import config from "./src/payload.config.ts"; assert.equal((await config).auth.passwordHashIterations,100000)'
       - name: Apply initial migration to disposable PostgreSQL
         run: |
           node scripts/cms-dev-migrate.mjs --self-test
           node scripts/cms-dev-migrate.mjs --disposable
-      - name: Initialize synthetic operator
+      - name: Prepare disposable operator credentials without creating a user
         run: |
-          NODE_ENV=production node --import tsx --input-type=module -e 'import {getPayload} from "payload"; import config from "./src/payload.config.ts"; import {randomBytes} from "node:crypto"; import fs from "node:fs"; const p=await getPayload({config}); const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); await p.create({collection:"users",data:{email,password}}); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600}); await p.destroy();'
+          node --input-type=module -e 'import {randomBytes} from "node:crypto"; import fs from "node:fs"; const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600,flag:"wx"});'
       - name: OpenNext build only — no deployment
-        run: pnpm exec opennextjs-cloudflare build
+        run: THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS=100000 pnpm exec opennextjs-cloudflare build
       - name: Measure generated output
         run: |
           test -f .open-next/worker.js
@@ -85,7 +87,7 @@ jobs:
             sleep 2
           done
           grep -q '^200$' /tmp/worker-status
-          curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/admin/login -o /tmp/worker-admin.html
+          curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/admin/create-first-user -o /tmp/worker-admin.html
           curl --fail --silent --show-error --max-time 30 'http://127.0.0.1:8787/api/pages?limit=1&depth=0' -o /tmp/worker-api.json
           node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-api.json","utf8")); if(!Array.isArray(r.docs)) process.exit(1)'
           for i in $(seq 1 5); do
@@ -105,6 +107,29 @@ jobs:
             assert.ok(response.ok, 'HTTP '+response.status)
             return response.json()
           }
+          // Exercise the same multipart first-register endpoint as the hosted admin form.
+          const formRegister = new FormData()
+          formRegister.append('_payload',JSON.stringify(credentials))
+          const registered = await fetch(base+'/api/users/first-register',{method:'POST',headers:{Origin:base},body:formRegister,signal:AbortSignal.timeout(30000)})
+          console.log('POST first-register',registered.status)
+          assert.equal(registered.status,200)
+          const registeredUser = await registered.json()
+          assert.equal(registeredUser.user.email,credentials.email)
+          assert.ok(registeredUser.token)
+          const {default:pg} = await import('pg')
+          const db = new pg.Client({connectionString:process.env.DATABASE_URL})
+          await db.connect()
+          try {
+            // Return only a boolean; never log hashes, passwords or tokens.
+            const result = await db.query("SELECT starts_with(hash, 'pbkdf2-sha256-100k-v1:') AS compatible FROM users WHERE email = $1",[credentials.email])
+            assert.equal(result.rowCount,1)
+            assert.equal(result.rows[0].compatible,true)
+          } finally {await db.end()}
+          const duplicate = new FormData()
+          duplicate.append('_payload',JSON.stringify(credentials))
+          const denied = await fetch(base+'/api/users/first-register',{method:'POST',headers:{Origin:base},body:duplicate,signal:AbortSignal.timeout(30000)})
+          assert.equal(denied.status,403)
+          console.log('Worker first-user bootstrap, 100k hash prefix and second bootstrap denial PASS')
           const {token} = await call('/api/users/login','POST',credentials)
           assert.ok(token)
           const me = await call('/api/users/me','GET',undefined,token)
@@ -208,7 +233,7 @@ jobs:
           set -euo pipefail
           export NEXT_PUBLIC_SERVER_URL="$(node -e 'const fs=require("node:fs"); const c=JSON.parse(fs.readFileSync("wrangler.dev.jsonc","utf8")); const u=new URL(c.vars.NEXT_PUBLIC_SERVER_URL); if(u.protocol!=="https:" || u.origin!==c.vars.NEXT_PUBLIC_SERVER_URL) throw Error("DEV origin must be HTTPS"); process.stdout.write(u.origin)')"
           rm -rf .next .open-next
-          pnpm exec opennextjs-cloudflare build --config=wrangler.dev.jsonc
+          THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS=100000 pnpm exec opennextjs-cloudflare build --config=wrangler.dev.jsonc
           test -f .open-next/worker.js
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict'
@@ -295,7 +320,7 @@ jobs:
           tar -xzf cms-dev.tar.gz -C "$RUNNER_TEMP/cms-dev-extracted"
           cd "$GITHUB_WORKSPACE"
           cmp wrangler.dev.jsonc "$RUNNER_TEMP/cms-dev-extracted/wrangler.dev.jsonc"
-          node -e 'const c=require("node:fs").readFileSync("wrangler.dev.jsonc","utf8"); const x=JSON.parse(c); if(x.name!=="thinknew-cms-dev" || x.workers_dev!==false || x.preview_urls!==false || x.vars.NEXT_PUBLIC_SERVER_URL!=="https://cms-dev.thinknew.pt") process.exit(1)'
+          node -e 'const c=require("node:fs").readFileSync("wrangler.dev.jsonc","utf8"); const x=JSON.parse(c); if(x.name!=="thinknew-cms-dev" || x.workers_dev!==false || x.preview_urls!==false || x.vars.NEXT_PUBLIC_SERVER_URL!=="https://cms-dev.thinknew.pt" || x.vars.THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS!=="100000" || x.vars.THINKNEW_ALLOW_DEMO_SEED!=="false") process.exit(1)'
           test ! -e .open-next
           mv "$RUNNER_TEMP/cms-dev-extracted/.open-next" .open-next
           test -f .open-next/worker.js
@@ -322,7 +347,7 @@ jobs:
           trap 'rm -rf -- "$runtime_dir"' EXIT
           export WRANGLER_LOG_PATH="$runtime_dir/wrangler.log"
           node -e 'const fs=require("node:fs"); const keys=["DATABASE_URL","PAYLOAD_SECRET","PREVIEW_SECRET","CRON_SECRET"]; const missing=keys.filter(k=>!process.env[k]); if(missing.length){console.error("Missing runtime secrets: "+missing.join(", "));process.exit(1)} fs.writeFileSync(process.argv[1],JSON.stringify(Object.fromEntries(keys.map(k=>[k,process.env[k]]))),{mode:0o600,flag:"wx"})' "$runtime_dir/secrets.json"
-          # The API-created DEV baseline triggers Wrangler strict-mode refusal in CI.
+          # The protected baseline guard pins the current DEV deployment and bindings.
           # Explicit protected-environment approval and target guards remain mandatory.
           if ! pnpm exec wrangler versions upload --config wrangler.dev.jsonc --keep-vars --secrets-file "$runtime_dir/secrets.json" --message "$GITHUB_SHA" > "$runtime_dir/upload.log" 2>&1; then
             echo "Version upload failed; sanitized diagnostic categories follow."

@@ -20,7 +20,17 @@ import { getServerSideURL } from './utilities/getURL'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
+// Payload 3.97 supports 100k PBKDF2 iterations for Cloudflare Workers.
+// This explicit opt-in is set only by the protected DEV and disposable CI Worker configs.
+const hashIterations = process.env.THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS
+if (hashIterations !== undefined && hashIterations !== '100000' && hashIterations !== '600000') {
+  throw new Error('Unsupported THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS')
+}
+
 export default buildConfig({
+  auth: {
+    passwordHashIterations: hashIterations === '100000' ? 100000 : 600000,
+  },
   admin: {
     components: {
       // The `BeforeLogin` component renders a message that you see while logging into your admin panel.
