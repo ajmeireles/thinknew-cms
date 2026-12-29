@@ -1,5 +1,8 @@
 # Current checkpoint
 
+2026-12-29 update: CI #54 (52524906449) build PASS, hosted upload FAIL, migration skipped. Release switch reset false by PO. Version-matched Wrangler source and read-only service metadata establish a deterministic strict-mode refusal for the API-created baseline (last_deployed_from=api). Remove strict only for the explicitly approved hosted DEV upload; existing target and environment gates remain. Historical failure attribution is inferred, not recovered from logs. Asset-session token scope remains a separate unresolved qualification gap. No hosted retry until authorization and candidate CI PASS.
+
+
 Date: 2026-12-29. Scope: Cloudflare private DEV candidate; Milestone D synthetic multi-tenant qualification.
 
 - Active [Draft PR #6](https://github.com/ajmeireles/thinknew-cms/pull/6), branch `feat/cloudflare-dev-candidate`. Verify live head before resuming. Prior [PR #4](https://github.com/ajmeireles/thinknew-cms/pull/4) remains historical candidate context, not the next task.
