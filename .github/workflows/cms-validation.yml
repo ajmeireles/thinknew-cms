@@ -315,6 +315,7 @@ jobs:
           umask 077
           runtime_dir="$(mktemp -d "$RUNNER_TEMP/cms-dev-runtime.XXXXXX")"
           trap 'rm -rf -- "$runtime_dir"' EXIT
+          export WRANGLER_LOG_PATH="$runtime_dir/wrangler.log"
           node -e 'const fs=require("node:fs"); const keys=["DATABASE_URL","PAYLOAD_SECRET","PREVIEW_SECRET","CRON_SECRET"]; const missing=keys.filter(k=>!process.env[k]); if(missing.length){console.error("Missing runtime secrets: "+missing.join(", "));process.exit(1)} fs.writeFileSync(process.argv[1],JSON.stringify(Object.fromEntries(keys.map(k=>[k,process.env[k]]))),{mode:0o600,flag:"wx"})' "$runtime_dir/secrets.json"
           if ! pnpm exec wrangler versions upload --config wrangler.dev.jsonc --strict --keep-vars --secrets-file "$runtime_dir/secrets.json" --message "$GITHUB_SHA" > "$runtime_dir/upload.log" 2>&1; then
             echo "Version upload failed; sanitized diagnostic categories follow."
