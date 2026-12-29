@@ -33,9 +33,13 @@ function target(value, hosted, expected = devHostFingerprint) {
   return { direct: url.toString(), database: 'cms', role: 'cms_owner' }
 }
 
+function assertClientTLS(stream) {
+  if (stream?.encrypted !== true || stream?.authorized !== true) throw new Error('Client TLS not verified')
+}
+
 async function inspect(connectionString, expected, hosted, after = false) {
   const { default: pg } = await import('pg')
-  const client = new pg.Client({ connectionString, connectionTimeoutMillis: 10000 })
+  const client = new pg.Client({ connectionString, connectionTimeoutMillis: 10000, ...(hosted ? { enableChannelBinding: true } : {}) })
   try {
     await client.connect()
     const { rows: [state] } = await client.query(`
@@ -51,8 +55,9 @@ async function inspect(connectionString, expected, hosted, after = false) {
     if (state.database !== expected.database || state.role !== expected.role ||
         state.version < 170000 || state.version >= 180000) throw new Error('Unexpected database identity')
     if (hosted) {
-      const { rows: [tls] } = await client.query('SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()')
-      if (!tls?.ssl && connectionString === expected.direct) throw new Error('Direct TLS not verified')
+      // Neon terminates TLS at its proxy; pg_stat_ssl describes the backend hop.
+      assertClientTLS(client.connection.stream)
+      console.log('Client TLS encryption and certificate authorization PASS')
     }
     if (!after) {
       if (state.relations !== 0 || state.enums !== 0) throw new Error('Database is not an empty DEV schema')
@@ -80,6 +85,10 @@ function selfTest() {
   assert.throws(() => target(sample + '&options=unsafe', true, expected))
   assert.throws(() => target(sample, false))
   assert.equal(target('postgresql://cms_ci:disposable@127.0.0.1:5432/cms_ci', false).database, 'cms_ci')
+  assertClientTLS({ encrypted: true, authorized: true })
+  assert.throws(() => assertClientTLS({ encrypted: true, authorized: false }))
+  assert.throws(() => assertClientTLS({ encrypted: false, authorized: true }))
+  assert.throws(() => assertClientTLS(undefined))
   console.log('Migration target guard: positive and negative checks PASS')
 }
 
