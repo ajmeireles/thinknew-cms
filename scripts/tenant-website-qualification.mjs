@@ -573,6 +573,9 @@ try {
           { blockType: 'cta', richText: bodyFor('CTA body ' + label), links: [{ link: { type: 'reference', label: 'CTA article ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
         ],
       } })
+      const storedWebsite = await payload.findByID({ collection: 'pages', id: page.id, depth: 0, overrideAccess: true })
+      assert.deepEqual(storedWebsite.layout.map(block => block.blockType), ['content', 'cta'])
+      assert.equal(storedWebsite.layout[1].links?.length, 1)
       await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
       await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
       httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })
