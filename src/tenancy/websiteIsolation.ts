@@ -2,6 +2,7 @@ import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
 import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
 import { readTenantPage } from './publicPages'
 import { enforceHeroPageLinks } from './heroPageLinks'
+import { enforceCategoryRelations, enforcePostRelations } from './contentReferences'
 
 // Disposable integration candidate only. No hosted database or deployment.
 export const assertDisposableTenantDatabase = () => {
@@ -56,6 +57,27 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
           hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceHeroPageLinks] },
         }
       }
+      if (collection.slug === 'posts') {
+        return {
+          ...collection,
+          access: { ...collection.access, create: signedIn, read: readTenantPage, update: signedIn, delete: signedIn, readVersions: signedIn, unlock: signedIn },
+          hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforcePostRelations] },
+        }
+      }
+      if (collection.slug === 'categories') {
+        return {
+          ...collection,
+          access: { ...collection.access, create: signedIn, read: signedIn, update: signedIn, delete: signedIn },
+          hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceCategoryRelations] },
+        }
+      }
+      if (collection.slug === 'search') {
+        return {
+          ...collection,
+          access: { ...collection.access, ...restricted, read: signedIn },
+          endpoints: Array.isArray(collection.endpoints) ? collection.endpoints.filter(endpoint => endpoint.path !== '/reindex') : collection.endpoints,
+        }
+      }
       // Defer all other Website/plugin collections until individually qualified.
       return { ...collection, access: { ...collection.access, ...restricted } }
     }),
@@ -69,7 +91,7 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
     config.jobs = { ...config.jobs, access: { ...config.jobs.access, run: platform } }
   }
   return multiTenantPlugin({
-    collections: { pages: {} },
+    collections: { pages: {}, posts: {}, categories: {}, search: {} },
     cleanupAfterTenantDelete: false,
     userHasAccessToAllTenants: isPlatform,
   })(config)
