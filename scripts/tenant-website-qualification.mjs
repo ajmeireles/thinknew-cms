@@ -287,6 +287,9 @@ try {
     assert.equal(after.filename, own.filename)
     assert.ok(!after._objectKey)
     assert.equal(after.alt, 'Updated')
+    assert.equal(await (await runtime.env.R2.get(objectKey(own))).text(), bytes, 'Metadata update must not change stored bytes')
+    await payload.update({ ...mediaScope(editor), id: own.id, context: { ...context, _payloadCloudStorage: { file: file('Stale synthetic file') } }, data: { alt: 'Updated again' } })
+    assert.equal(await (await runtime.env.R2.get(objectKey(own))).text(), bytes, 'Inherited upload context must never overwrite stored bytes')
     for (const caller of [editor, dual, admin]) {
       await assert.rejects(payload.update({ ...mediaScope(caller), id: own.id, data: { tenant: foreignTenant.id } }), e => e?.status === 400)
       await assert.rejects(payload.update({ ...mediaScope(caller), id: own.id, file: file('Forbidden replacement'), data: { alt: 'Forbidden' } }), e => e?.status === 400)

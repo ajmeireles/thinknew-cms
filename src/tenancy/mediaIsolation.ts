@@ -20,6 +20,14 @@ export const readTenantMedia: Access = ({ req, isReadingStaticFile }) => {
 }
 
 export const restrictMediaOperation: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  if (operation === 'create' || operation === 'update') {
+    // Native cloud-storage preserves an upload in request context if req.file is cleared.
+    // Local callers can reuse the same context object between operations, so never inherit
+    // old file bytes or mutate the caller's context with the current upload.
+    req.context = { ...req.context }
+    delete req.context._payloadCloudStorage
+    delete req.context.skipCloudStorage
+  }
   if (operation === 'create') {
     if (!req.file || req.file.clientUploadContext || args.duplicateFromID != null) {
       throw new APIError('A direct server upload is required', 400)
