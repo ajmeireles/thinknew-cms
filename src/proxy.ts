@@ -8,6 +8,7 @@ export function proxy(request: NextRequest) {
       path.startsWith('/_next/') || path === '/favicon.ico' || path === '/favicon.svg') return NextResponse.next()
   const headers = { 'Cache-Control': 'private, no-store' }
   if (path === '/next/preview') return new NextResponse('Preview is not qualified', { status: 403, headers })
+  if (path === '/search' || path === '/posts') return new NextResponse('Not found', { status: 404, headers })
   if (path === '/next/seed') return new NextResponse('Not found', { status: 404, headers })
   if (path === '/' || /^\/(?:posts\/)?[A-Za-z0-9_-]+$/.test(path)) {
     const response = NextResponse.next()

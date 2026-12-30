@@ -3,8 +3,9 @@ import { safeNavigationPath } from './navigationPath'
 import { safeRedirectPath } from './redirectIsolation'
 import { isPlainRichText } from './plainRichText'
 
-// Server-owned capability; request parameters cannot manufacture this symbol.
-const publicRead = Symbol('trusted published page delivery')
+// Server-owned capability shared across Next.js route bundles in the same process.
+// Serialized request parameters cannot manufacture a symbol, including this registry symbol.
+const publicRead = Symbol.for('thinknew.cms.disposable.public-page-read.v1')
 const hosts = new Map([
   ['a.example.invalid', 'Synthetic A'],
   ['b.example.invalid', 'Synthetic B'],

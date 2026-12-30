@@ -38,6 +38,11 @@ for (const item of fixtures) {
     absent(res, body + other.label)
     absent(res, 'Home ' + other.label)
   }
+  const nav = await request('/api/tenant-navigation', { host, forged })
+  status(nav, 200, 'cross-bundle tenant navigation API')
+  noStore(nav)
+  assert.equal(JSON.parse(nav.text).header[0].label, 'Home ' + item.label)
+  console.log('PASS HTTP published Website and navigation tenant ' + item.label)
   const redirect = await request('/http-old', { host, forged })
   status(redirect, 307, 'real Website redirect')
   assert.equal(redirect.headers.location, item.label === 'A' ? '/http-shared' : '/posts/http-article')
@@ -48,6 +53,7 @@ for (const item of fixtures) {
     noStore(res)
   }
   status(await request('/next/preview?previewSecret=ci-only-disposable-preview-secret&path=/http-shared', { host }), 403, 'preview')
+  console.log('PASS HTTP redirect, draft and deferred route denial tenant ' + item.label)
   const login = await request('/api/users/login', { method: 'POST', body: { email: item.email, password: item.password } })
   status(login, 200, 'native HTTP login')
   const authenticated = JSON.parse(login.text)
@@ -63,10 +69,12 @@ for (const item of fixtures) {
   assert.ok([403, 404].includes(foreign.status), 'foreign Page HTTP access')
   const rejected = await request('/api/pages/' + other.page, { token: authenticated.token, method: 'PATCH', body: { title: 'Forbidden HTTP change' } })
   assert.ok([403, 404].includes(rejected.status), 'foreign Page HTTP mutation')
+  console.log('PASS HTTP native login and foreign REST denial tenant ' + item.label)
   const admin = await request('/admin/collections/pages', { cookie })
   status(admin, 200, 'authenticated native Admin Pages view')
   contains(admin, 'HTTP page ' + item.label)
   absent(admin, 'HTTP page ' + other.label)
+  console.log('PASS HTTP native Admin Pages SSR tenant ' + item.label)
 }
 const unknown = await request('/http-shared', { host: 'unknown.example.invalid', forged: 'a.example.invalid' })
 status(unknown, 404, 'unknown host')
