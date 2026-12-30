@@ -24,10 +24,11 @@ export const restrictMediaOperation: CollectionBeforeOperationHook = ({ args, op
     if (!req.file || req.file.clientUploadContext || args.duplicateFromID != null) {
       throw new APIError('A direct server upload is required', 400)
     }
-    const tenant = idOf(args.data?.tenant)
+    const data = args.data as Record<string, unknown>
+    const tenant = idOf(data.tenant)
     if (!tenant) throw new APIError('Explicit media tenant required', 400)
     // Never use caller-supplied storage coordinates; each new object has its own folder.
-    if (args.data?.prefix != null) throw new APIError('Caller storage prefix is not allowed', 400)
+    if (data.prefix != null) throw new APIError('Caller storage prefix is not allowed', 400)
     return { ...args, overwriteExistingFiles: false, data: { ...args.data, prefix: 'tenant-media/' + tenant + '/' + randomUUID(), _objectKey: null } }
   }
   if (operation === 'update') {
@@ -35,8 +36,8 @@ export const restrictMediaOperation: CollectionBeforeOperationHook = ({ args, op
     if (req.file || req.query?.uploadEdits || args.overwriteExistingFiles) {
       throw new APIError('Media replacement and upload edits are not qualified', 400)
     }
-    const data = args.data
-    if (data?.prefix != null || data?._objectKey != null) throw new APIError('Caller storage coordinates are not allowed', 400)
+    const data = args.data as Record<string, unknown>
+    if (data.prefix != null || data._objectKey != null) throw new APIError('Caller storage coordinates are not allowed', 400)
   }
   return args
 }
