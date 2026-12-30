@@ -580,6 +580,17 @@ try {
       assert.equal(storedWebsite.layout[1].richText?.root?.children?.[0]?.children?.[0]?.text, 'CTA body ' + label)
       const publicWebsite = await payload.findByID({ collection: 'pages', id: page.id, depth: 0, draft: false, overrideAccess: true })
       assert.equal(publicWebsite.layout[1]?.richText?.root?.children?.[0]?.children?.[0]?.text, 'CTA body ' + label)
+      const obsolete = await payload.create({ ...postScope(editor), draft: false, data: {
+        title: 'Obsolete target ' + label, slug: 'http-obsolete', generateSlug: false, tenant: tenant.id, _status: 'published', content: bodyFor('Obsolete body ' + label), categories: [category.id],
+      } })
+      await payload.create({ ...scope(editor), draft: false, data: {
+        title: 'Stale link page ' + label, slug: 'http-stale-link', generateSlug: false, tenant: tenant.id, _status: 'published',
+        hero: { type: 'none' }, layout: [
+          { blockType: 'content', columns: [{ size: 'full', richText: bodyFor('Retained content ' + label), enableLink: true, link: { type: 'reference', label: 'Obsolete link ' + label, reference: { relationTo: 'posts', value: obsolete.id } } }] },
+          { blockType: 'cta', richText: bodyFor('Retained CTA ' + label), links: [{ link: { type: 'reference', label: 'Obsolete CTA ' + label, reference: { relationTo: 'posts', value: obsolete.id } } }] },
+        ],
+      } })
+      await payload.delete({ ...postScope(editor), id: obsolete.id })
       await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
       await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
       httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })

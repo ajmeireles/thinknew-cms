@@ -207,8 +207,7 @@ export async function publishedWebsiteForHost(payload: Payload, host: string | n
           if (isPlainRichText(column.richText)) body.push({ kind: 'richText', data: column.richText })
           if (column.enableLink && column.link) {
             const link = await projectWebsiteLink(payload, context, tenant, column.link)
-            if (!link) return null
-            body.push({ kind: 'link', data: link })
+            if (link) body.push({ kind: 'link', data: link })
           }
         }
       } else if (block.blockType === 'cta') {
@@ -216,8 +215,7 @@ export async function publishedWebsiteForHost(payload: Payload, host: string | n
         const links = []
         for (const row of block.links ?? []) {
           const link = await projectWebsiteLink(payload, context, tenant, row.link)
-          if (!link) return null
-          links.push({ link: { type: 'custom', label: link.label, url: link.href, newTab: link.newTab } })
+          if (link) links.push({ link: { type: 'custom', label: link.label, url: link.href, newTab: link.newTab } })
         }
         if (isPlainRichText(richText)) body.push({ kind: 'richText', data: richText })
         if (links.length) body.push({ kind: 'cta', data: { richText: null, links } })
