@@ -2,10 +2,6 @@ import { BeforeSync, DocToSync } from '@payloadcms/plugin-search/types'
 import { APIError } from 'payload'
 
 export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searchDoc }) => {
-  const {
-    doc: { relationTo: collection },
-  } = searchDoc
-
   const { slug, id, categories, title, meta, tenant } = originalDoc
   const tenantID = typeof tenant === 'object' ? tenant?.id : tenant
   if (typeof tenantID !== 'number') throw new APIError('Search source tenant required', 400)
