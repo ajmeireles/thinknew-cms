@@ -83,7 +83,10 @@ jobs:
           "${psql_cmd[@]}" -1 -f "$RUNNER_TEMP/candidate.sql"
           "${psql_cmd[@]}" -c "SELECT role, count(*) FROM users GROUP BY role;"
           "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid' AND role='editor') THEN RAISE EXCEPTION 'Legacy default role not observed'; END IF; END \$\$;"
-          pg_restore -h 127.0.0.1 -U tenant_ci -d tenant_ci --clean --if-exists --exit-on-error "$RUNNER_TEMP/legacy.dump"
+          # Restore into a clean disposable schema; old dumps cannot remove new dependencies.
+          "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          pg_restore -h 127.0.0.1 -U tenant_ci -d tenant_ci --exit-on-error "$RUNNER_TEMP/legacy.dump"
+          "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF to_regclass('public.tenants') IS NOT NULL THEN RAISE EXCEPTION 'New tenant schema survived rollback'; END IF; END \$\$;"
           "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid') THEN RAISE EXCEPTION 'Legacy user missing after restore'; END IF; END \$\$;"
           # Reset disposable schema for the existing fresh-schema integration suite.
           "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
