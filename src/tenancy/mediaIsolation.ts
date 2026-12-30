@@ -29,7 +29,11 @@ export const restrictMediaOperation: CollectionBeforeOperationHook = ({ args, op
     if (!tenant) throw new APIError('Explicit media tenant required', 400)
     // Never use caller-supplied storage coordinates; each new object has its own folder.
     if (data.prefix != null) throw new APIError('Caller storage prefix is not allowed', 400)
-    return { ...args, overwriteExistingFiles: false, data: { ...args.data, prefix: 'tenant-media/' + tenant + '/' + randomUUID(), _objectKey: null } }
+    const objectID = randomUUID()
+    // Payload's native filename column is globally unique even when filename lookup uses prefix.
+    // Keep that constraint; qualify equal submitted names without changing core schema.
+    req.file = { ...req.file, name: objectID + '-' + req.file.name }
+    return { ...args, overwriteExistingFiles: false, data: { ...args.data, prefix: 'tenant-media/' + tenant + '/' + objectID, _objectKey: null } }
   }
   if (operation === 'update') {
     // Defer replacement, crop, duplicate and bulk mutations until separately qualified.
