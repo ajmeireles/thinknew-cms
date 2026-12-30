@@ -49,5 +49,5 @@ jobs:
         run: |
           pnpm run generate:types
           git diff --exit-code -- src/payload-types.ts
-          pnpm exec eslint src/tenancy/websiteIsolation.ts src/payload.config.ts --max-warnings=0
+          pnpm exec eslint src/tenancy/ src/payload.config.ts src/collections/Pages/index.ts 'src/app/(frontend)/api/tenant-pages/[slug]/route.ts' --max-warnings=0
           pnpm exec tsc --noEmit
