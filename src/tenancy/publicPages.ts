@@ -8,6 +8,8 @@ export type WebsiteBodyItem =
   | { kind: 'cta'; data: unknown }
   | { kind: 'link'; data: { label: string; href: string; newTab?: boolean | null } }
 
+// Payload block/link shapes are generated unions; this narrow projector intentionally inspects unknown runtime data.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const isRecord = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object')
 
 async function publishedReference(payload: Payload, context: Record<string, unknown>, tenant: number, relationTo: unknown, value: unknown) {
