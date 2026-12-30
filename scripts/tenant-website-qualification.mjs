@@ -61,7 +61,7 @@ try {
   await assert.rejects(payload.find({ ...scope(unassigned), draft: true }), denied)
   await assert.rejects(payload.find({ collection: 'pages', overrideAccess: false, draft: true }), denied)
   console.log('PASS W02 explicit platform access; anonymous and unassigned access denied')
-  for (const collection of ['payload-folders', 'redirects', 'forms', 'form-submissions']) {
+  for (const collection of ['payload-folders', 'forms', 'form-submissions']) {
     assert.ok(payload.collections[collection], 'Expected Website collection: ' + collection)
     await assert.rejects(payload.find({ collection, ...asUser(editorA) }), denied)
   }
@@ -478,6 +478,81 @@ try {
     }
   }
   console.log('PASS W12 scoped hero/CTA/column/Lexical/Archive references, form and custom URL rejection, published version restore isolation')
+
+  // W13: the native redirect collection has tenant-specific source uniqueness and a host-scoped resolver.
+  const redirectScope = user => ({ ...asUser(user), collection: 'redirects', context, depth: 0 })
+  const redirectRef = (relationTo, target) => ({ type: 'reference', reference: { relationTo, value: target.id } })
+  const makeRedirect = (user, tenant, from, to) => payload.create({ ...redirectScope(user), data: { tenant: tenant.id, from, to } })
+  const targetRedirectB = await createPost(editorB, b, 'Redirect target', 'redirect-target', categoryB, false)
+  const ra = await makeRedirect(editorA, a, '/old', redirectRef('pages', publishedA))
+  const rb = await makeRedirect(editorB, b, '/old', redirectRef('posts', targetRedirectB))
+  assert.equal(ra.from, rb.from)
+  const badTarget = e => e?.status === 400 && String(e.message).includes('published in the same tenant')
+  for (const [editor, tenant, own, otherTenant, foreign, ownTarget, foreignTarget, ownCollection, foreignCollection, draft] of [
+    [editorA, a, ra, b, rb, publishedA, targetRedirectB, 'pages', 'posts', pageA],
+    [editorB, b, rb, a, ra, targetRedirectB, publishedA, 'posts', 'pages', pageB],
+  ]) {
+    assert.deepEqual((await payload.find(redirectScope(editor))).docs.map(doc => doc.id), [own.id])
+    await assert.rejects(payload.findByID({ ...redirectScope(editor), id: foreign.id }), denied)
+    await assert.rejects(payload.update({ ...redirectScope(editor), id: foreign.id, data: { from: '/forbidden' } }), denied)
+    await assert.rejects(payload.delete({ ...redirectScope(editor), id: foreign.id }), denied)
+    await assert.rejects(makeRedirect(editor, otherTenant, '/forbidden', redirectRef(foreignCollection, foreignTarget)))
+    await assert.rejects(makeRedirect(editor, tenant, '/old', redirectRef(ownCollection, ownTarget)))
+    await assert.rejects(makeRedirect(editor, tenant, '/draft', redirectRef('pages', draft)), badTarget)
+    for (const caller of [editor, dual, admin]) {
+      await assert.rejects(makeRedirect(caller, tenant, '/foreign', redirectRef(foreignCollection, foreignTarget)), badTarget)
+      await assert.rejects(payload.update({ ...redirectScope(caller), id: own.id, data: { to: redirectRef(foreignCollection, foreignTarget) } }), badTarget)
+      await assert.rejects(payload.update({ ...redirectScope(caller), id: own.id, data: { tenant: otherTenant.id } }), e => e?.status === 400)
+      for (const from of ['//example.invalid', '/admin', '/api', '/_next', '/posts', '/bad?query=1', '/%2fother']) {
+        await assert.rejects(makeRedirect(caller, tenant, from, redirectRef(ownCollection, ownTarget)), e => e?.status === 400)
+      }
+      await assert.rejects(makeRedirect(caller, tenant, '/custom', { type: 'custom', url: '//other.example.invalid' }), e => e?.status === 400)
+      await assert.rejects(makeRedirect(caller, tenant, ownCollection === 'pages' ? '/shared' : '/posts/redirect-target', redirectRef(ownCollection, ownTarget)), e => e?.status === 400)
+    }
+    assert.equal((await payload.findByID({ ...redirectScope(editor), id: own.id })).to.reference.value, ownTarget.id)
+  }
+  await assert.rejects(payload.find(redirectScope(unassigned)), denied)
+  await assert.rejects(payload.find({ collection: 'redirects', overrideAccess: false }), denied)
+  assert.equal((await payload.find(redirectScope(admin))).totalDocs, 2)
+  const { GET: resolveRedirect } = await import('../src/app/(frontend)/api/tenant-redirect/route.ts')
+  const redirectRequest = (host, from, forged = 'b.example.invalid') => {
+    const url = new URL('http://127.0.0.1/api/tenant-redirect')
+    url.searchParams.set('from', from)
+    url.searchParams.set('tenant', String(b.id))
+    return resolveRedirect(new Request(url, { headers: { ...(host ? { host } : {}), 'x-forwarded-host': forged } }))
+  }
+  for (const [host, expected, forged] of [['a.example.invalid', '/shared', 'b.example.invalid'], ['b.example.invalid', '/posts/redirect-target', 'a.example.invalid']]) {
+    const result = await redirectRequest(host, '/old', forged)
+    assert.equal(result.status, 307)
+    assert.equal(result.headers.get('location'), expected)
+    assert.equal(result.headers.get('cache-control'), 'private, no-store')
+  }
+  for (const [host, from] of [[null, '/old'], ['unknown.example.invalid', '/old'], ['a.example.invalid', '/missing'], ['a.example.invalid', '//evil.invalid']]) {
+    const result = await redirectRequest(host, from)
+    assert.equal(result.status, 404)
+    assert.equal(result.headers.get('location'), null)
+    assert.equal(result.headers.get('cache-control'), 'private, no-store')
+  }
+  await payload.delete({ ...postScope(editorB), id: targetRedirectB.id })
+  assert.equal((await redirectRequest('b.example.invalid', '/old')).status, 404)
+  assert.equal((await redirectRequest('a.example.invalid', '/old')).headers.get('location'), '/shared')
+  await payload.delete({ ...redirectScope(editorA), id: ra.id })
+  assert.equal((await redirectRequest('a.example.invalid', '/old')).status, 404)
+  // Form Builder defaults to anonymous submission creation and email hooks. Keep the
+  // surface inaccessible to tenants/public until a separate product/security gate.
+  for (const user of [null, editorA, editorB, dual, unassigned]) {
+    for (const collection of ['forms', 'form-submissions']) {
+      const headers = { 'Content-Type': 'application/json', ...(user ? { Authorization: 'JWT ' + tokens.get(user.id) } : {}) }
+      const url = 'http://127.0.0.1:3000/api/' + collection
+      const read = await handleEndpoints({ config, request: new Request(url, { headers }) })
+      rejectedResponse(read)
+      const write = await handleEndpoints({ config, request: new Request(url, { method: 'POST', headers, body: JSON.stringify(collection === 'forms' ? { title: 'Forbidden' } : { form: 1, submissionData: [{ field: 'message', value: 'Synthetic rejection' }] }) }) })
+      rejectedResponse(write)
+    }
+  }
+  assert.equal((await payload.find({ collection: 'forms', ...asUser(admin) })).totalDocs, 0)
+  assert.equal((await payload.find({ collection: 'form-submissions', ...asUser(admin) })).totalDocs, 0)
+  console.log('PASS W13 tenant redirect CRUD, scoped source uniqueness, published host-bound 307, stale target denial, native public/editor form and submission denial')
 } finally {
   try { await payload.destroy() } finally { await runtime.dispose() }
 }

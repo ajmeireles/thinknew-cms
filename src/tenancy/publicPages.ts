@@ -1,5 +1,6 @@
 import type { Access, Payload, Where } from 'payload'
 import { safeNavigationPath } from './navigationPath'
+import { safeRedirectPath } from './redirectIsolation'
 
 // Server-owned capability; request parameters cannot manufacture this symbol.
 const publicRead = Symbol('trusted published page delivery')
@@ -107,4 +108,38 @@ export async function navigationForHost(payload: Payload, host: string | null) {
     return links
   }
   return { header: await project(nav.headerItems), footer: await project(nav.footerItems) }
+}
+
+export async function redirectForHost(payload: Payload, host: string | null, from: string | null) {
+  if (!safeRedirectPath(from)) return null
+  const tenant = await resolveSyntheticTenant(payload, host)
+  if (tenant === null) return null
+  const context = { publicPageCapability: publicRead, publicPageTenant: tenant }
+  const matches = await payload.find({
+    collection: 'redirects',
+    overrideAccess: false,
+    context,
+    depth: 0,
+    limit: 2,
+    where: { and: [{ tenant: { equals: tenant } }, { from: { equals: from } }] },
+  })
+  if (matches.docs.length !== 1) return null
+  const to = matches.docs[0].to
+  const ref = to?.reference
+  if (to?.type !== 'reference' || to.url || !ref || typeof ref.value !== 'number' ||
+      (ref.relationTo !== 'pages' && ref.relationTo !== 'posts')) return null
+  const result = await payload.find({
+    collection: ref.relationTo,
+    overrideAccess: false,
+    context,
+    draft: false,
+    depth: 0,
+    limit: 2,
+    select: { slug: true },
+    where: { and: [{ tenant: { equals: tenant } }, { id: { equals: ref.value } }, { _status: { equals: 'published' } }] },
+  })
+  const slug = result.docs.length === 1 ? result.docs[0].slug : null
+  if (!slug) return null
+  const target = ref.relationTo === 'posts' ? '/posts/' + slug : '/' + slug
+  return safeRedirectPath(target) && target !== from ? target : null
 }

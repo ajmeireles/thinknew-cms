@@ -2,7 +2,8 @@ import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
 import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
 import { enforceMediaOwnership, protectReferencedImageLifecycle, readTenantMedia, restrictMediaOperation } from './mediaIsolation'
 import { tenantNavigation } from './navigation'
-import { readTenantPage } from './publicPages'
+import { readTenantNavigation, readTenantPage } from './publicPages'
+import { enforceTenantRedirect } from './redirectIsolation'
 import { enforceCategoryRelations, enforcePageMedia, enforcePostRelations } from './contentReferences'
 
 // Disposable integration candidate only. No hosted database or deployment.
@@ -84,6 +85,17 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
           },
         }
       }
+      if (collection.slug === 'redirects') {
+        return {
+          ...collection,
+          access: { ...collection.access, create: signedIn, read: readTenantNavigation, update: signedIn, delete: signedIn },
+          indexes: [...(collection.indexes ?? []), { fields: ['tenant', 'from'], unique: true }],
+          fields: collection.fields.map(field =>
+            'name' in field && field.name === 'from' && field.type === 'text' ? { ...field, unique: false } : field),
+          // The original global redirect cache is not used by the host-scoped candidate.
+          hooks: { ...collection.hooks, afterChange: [], beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceTenantRedirect] },
+        }
+      }
       if (collection.slug === 'search') {
         return {
           ...collection,
@@ -113,7 +125,7 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
     config.jobs = { ...config.jobs, access: { ...config.jobs.access, run: platform } }
   }
   return multiTenantPlugin({
-    collections: { pages: {}, posts: {}, categories: {}, media: {}, search: {}, 'tenant-navigation': { isGlobal: true } },
+    collections: { pages: {}, posts: {}, categories: {}, media: {}, redirects: {}, search: {}, 'tenant-navigation': { isGlobal: true } },
     cleanupAfterTenantDelete: false,
     userHasAccessToAllTenants: isPlatform,
   })(config)
