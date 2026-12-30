@@ -107,6 +107,33 @@ jobs:
             IF NOT EXISTS (SELECT 1 FROM pages p JOIN tenants t ON t.id=p.tenant_id WHERE p.slug='legacy-page' AND p.title='Legacy page' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Legacy page ownership missing'; END IF;
           END $legacy$;
           SQL
+          # Boot the real application configuration without development schema push.
+          NODE_ENV=production node --import tsx --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { getPayload } from 'payload'
+          const { assertDisposableTenantDatabase } = await import('./src/tenancy/websiteIsolation.ts')
+          assertDisposableTenantDatabase()
+          const { default: config } = await import('./src/payload.config.ts')
+          const payload = await getPayload({ config })
+          try {
+            const users = await payload.find({ collection: 'users', overrideAccess: true, depth: 0, where: { email: { equals: 'legacy-admin@example.invalid' } } })
+            assert.equal(users.totalDocs, 1)
+            assert.equal(users.docs[0].role, 'platform')
+            const caller = { user: { ...users.docs[0], collection: 'users' }, overrideAccess: false, depth: 0 }
+            for (const [collection, slug, title] of [['pages', 'legacy-page', 'Legacy page'], ['posts', 'legacy-article', 'Legacy article'], ['categories', 'legacy-category', 'Legacy category']]) {
+              const result = await payload.find({ ...caller, collection, where: { slug: { equals: slug } } })
+              assert.equal(result.totalDocs, 1)
+              assert.equal(result.docs[0].title, title)
+              assert.ok(result.docs[0].tenant)
+              if (collection !== 'categories') {
+                const versions = await payload.findVersions({ ...caller, collection, where: { parent: { equals: result.docs[0].id } } })
+                assert.equal(versions.totalDocs, 1)
+                assert.equal(versions.docs[0].version.tenant, result.docs[0].tenant)
+              }
+            }
+            console.log('PASS migrated database application readback and version ownership')
+          } finally { await payload.destroy() }
+          JS
           # Restore into a clean disposable schema; old dumps cannot remove new dependencies.
           "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
           pg_restore -h 127.0.0.1 -U tenant_ci -d tenant_ci --exit-on-error "$RUNNER_TEMP/legacy.dump"
