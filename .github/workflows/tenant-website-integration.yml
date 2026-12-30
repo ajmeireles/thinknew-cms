@@ -89,10 +89,10 @@ jobs:
           INSERT INTO tenants (name) VALUES ('Synthetic legacy tenant');
           UPDATE users SET role='platform' WHERE email='legacy-admin@example.invalid';
           UPDATE pages SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
-          DO $ BEGIN
+          DO $legacy$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid' AND role='platform') THEN RAISE EXCEPTION 'Administrator role not preserved'; END IF;
             IF NOT EXISTS (SELECT 1 FROM pages p JOIN tenants t ON t.id=p.tenant_id WHERE p.slug='legacy-page' AND p.title='Legacy page' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Legacy page ownership missing'; END IF;
-          END $;
+          END $legacy$;
           SQL
           # Restore into a clean disposable schema; old dumps cannot remove new dependencies.
           "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
