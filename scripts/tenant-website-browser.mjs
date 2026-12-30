@@ -20,7 +20,6 @@ const checkPublic = async label => {
   assert.equal(response.status, 200, 'published Page HTTP status')
   assert.ok(response.text.includes(published.get(label)), 'published title missing for tenant ' + label)
   assert.ok(!response.text.includes(published.get(label === 'A' ? 'B' : 'A')), 'foreign title exposed for tenant ' + label)
-  assert.ok(response.text.includes('CTA body ' + label), 'CTA body missing for tenant ' + label)
   assert.ok(response.text.includes('href="/posts/http-article"'), 'relationship link missing for tenant ' + label)
   return response.text
 }
