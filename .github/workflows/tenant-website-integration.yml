@@ -81,6 +81,7 @@ jobs:
           "${psql_cmd[@]}" -c "INSERT INTO users (email) VALUES ('legacy-admin@example.invalid');"
           "${psql_cmd[@]}" -c "INSERT INTO pages (title, slug, _status) VALUES ('Legacy page', 'legacy-page', 'published');"
           "${psql_cmd[@]}" -1 <<'SQL'
+          INSERT INTO media (alt, filename, mime_type, filesize) VALUES ('Legacy attachment', 'legacy.txt', 'text/plain', 12);
           INSERT INTO posts (title, slug, _status) VALUES ('Legacy article', 'legacy-article', 'published');
           INSERT INTO categories (title, slug) VALUES ('Legacy category', 'legacy-category');
           INSERT INTO _pages_v (parent_id, version_title, version_slug, version__status) SELECT id, 'Earlier page', slug, 'draft' FROM pages;
@@ -95,6 +96,7 @@ jobs:
           INSERT INTO tenants (name) VALUES ('Synthetic legacy tenant');
           UPDATE users SET role='platform' WHERE email='legacy-admin@example.invalid';
           UPDATE pages SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE media SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant'), prefix='tenant-media/' || (SELECT id FROM tenants WHERE name='Synthetic legacy tenant') || '/12345678-1234-4234-8234-123456789abc' WHERE filename='legacy.txt';
           UPDATE posts SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
           UPDATE categories SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
           UPDATE _pages_v v SET version_tenant_id=p.tenant_id FROM pages p WHERE v.parent_id=p.id;
@@ -113,6 +115,10 @@ jobs:
           import { getPayload } from 'payload'
           const { assertDisposableTenantDatabase } = await import('./src/tenancy/websiteIsolation.ts')
           assertDisposableTenantDatabase()
+          const { getPlatformProxy } = await import('wrangler')
+          const runtime = await getPlatformProxy({ configPath: 'scripts/wrangler.tenant-ci.jsonc', persist: false, remoteBindings: false })
+          const { setDisposableR2Bucket } = await import('./src/tenancy/disposableR2.ts')
+          setDisposableR2Bucket(runtime.env.R2)
           const { default: config } = await import('./src/payload.config.ts')
           const payload = await getPayload({ config })
           try {
@@ -131,8 +137,23 @@ jobs:
                 assert.equal(versions.docs[0].version.tenant, result.docs[0].tenant)
               }
             }
+            const media = await payload.find({ ...caller, collection: 'media', where: { filename: { equals: 'legacy.txt' } } })
+            assert.equal(media.totalDocs, 1)
+            const doc = media.docs[0]
+            assert.ok(doc.prefix.startsWith('tenant-media/' + doc.tenant + '/'))
+            const bucket = runtime.env.R2
+            await bucket.put('legacy.txt', 'legacy bytes', { httpMetadata: { contentType: 'text/plain' } })
+            const source = await bucket.get('legacy.txt')
+            const key = doc.prefix + '/' + doc.filename
+            assert.equal(await bucket.head(key), null)
+            await bucket.put(key, await source.arrayBuffer(), { httpMetadata: source.httpMetadata })
+            assert.equal(await (await bucket.get(key)).text(), 'legacy bytes')
+            assert.equal(await (await bucket.get('legacy.txt')).text(), 'legacy bytes')
+            await payload.update({ ...caller, collection: 'media', id: doc.id, data: { alt: 'Migrated attachment' } })
+            assert.equal(await (await bucket.get(key)).text(), 'legacy bytes')
+            console.log('PASS synthetic legacy R2 copy, original retention and metadata update')
             console.log('PASS migrated database application readback and version ownership')
-          } finally { await payload.destroy() }
+          } finally { await payload.destroy(); await runtime.dispose() }
           JS
           # Restore into a clean disposable schema; old dumps cannot remove new dependencies.
           "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
