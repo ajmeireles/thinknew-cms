@@ -51,7 +51,7 @@ try {
   await assert.rejects(payload.find({ ...scope(unassigned), draft: true }), denied)
   await assert.rejects(payload.find({ collection: 'pages', overrideAccess: false, draft: true }), denied)
   console.log('PASS W02 explicit platform access; anonymous and unassigned access denied')
-  for (const collection of ['posts', 'media', 'categories', 'redirects', 'forms', 'form-submissions', 'search']) {
+  for (const collection of ['media', 'redirects', 'forms', 'form-submissions']) {
     assert.ok(payload.collections[collection], 'Expected Website collection: ' + collection)
     await assert.rejects(payload.find({ collection, ...asUser(editorA) }), denied)
   }
@@ -108,6 +108,93 @@ try {
     assert.equal(unchanged.hero.links[0].link.reference.value, target.id)
   }
   console.log('PASS W05 symmetric actual hero reference isolation including dual membership and platform caller')
+
+  // W06: actual category hierarchy and article relations, including draft writes.
+  const categoryScope = user => ({ ...asUser(user), collection: 'categories', context, depth: 0 })
+  const postScope = user => ({ ...asUser(user), collection: 'posts', context, depth: 0 })
+  const createCategory = (editor, tenant, title, slug, parent) => payload.create({
+    ...categoryScope(editor), data: { title, slug, generateSlug: false, tenant: tenant.id, ...(parent ? { parent: parent.id } : {}) },
+  })
+  const categoryA = await createCategory(editorA, a, 'Category A', 'shared-category')
+  const categoryB = await createCategory(editorB, b, 'Category B', 'shared-category')
+  assert.equal(categoryA.slug, categoryB.slug)
+  const childA = await createCategory(editorA, a, 'Child A', 'child', categoryA)
+  const childB = await createCategory(editorB, b, 'Child B', 'child', categoryB)
+  const invalidParent = e => e?.status === 400 && String(e.message).includes('Category parent must belong to the same tenant')
+  const invalidPost = e => e?.status === 400 && String(e.message).includes('Post relationship must belong to the same tenant')
+  for (const [editor, tenant, own, child, foreign] of [[editorA, a, categoryA, childA, categoryB], [editorB, b, categoryB, childB, categoryA]]) {
+    assert.equal(child.parent, own.id)
+    assert.equal((await payload.findByID({ ...categoryScope(editor), id: child.id })).breadcrumbs.at(-1).doc, child.id)
+    assert.equal((await payload.find({ ...categoryScope(editor), where: { id: { equals: foreign.id } } })).totalDocs, 0)
+    await assert.rejects(createCategory(editor, tenant, 'Forbidden', 'forbidden', foreign), invalidParent)
+    for (const caller of [editor, dual, admin]) {
+      await assert.rejects(payload.update({ ...categoryScope(caller), id: child.id, data: { parent: foreign.id } }), invalidParent)
+    }
+    assert.equal((await payload.findByID({ ...categoryScope(editor), id: child.id })).parent, own.id)
+  }
+  const richText = { root: { type: 'root', version: 1, children: [{ type: 'paragraph', version: 1, children: [{ type: 'text', version: 1, text: 'Synthetic article', detail: 0, format: 0, mode: 'normal', style: '' }], direction: null, format: '', indent: 0 }], direction: null, format: '', indent: 0 } }
+  const createPost = (editor, tenant, title, slug, category, draft = true) => payload.create({
+    ...postScope(editor), draft,
+    data: { title, slug, generateSlug: false, tenant: tenant.id, _status: draft ? 'draft' : 'published', content: richText, categories: [category.id] },
+  })
+  const postA = await createPost(editorA, a, 'Draft A', 'draft-article', categoryA)
+  const postB = await createPost(editorB, b, 'Draft B', 'draft-article', categoryB)
+  const pubPostA = await createPost(editorA, a, 'Article A', 'shared-article', categoryA, false)
+  const pubPostB = await createPost(editorB, b, 'Article B', 'shared-article', categoryB, false)
+  for (const [editor, tenant, own, related, foreign, ownCat, foreignCat] of [[editorA, a, postA, pubPostA, pubPostB, categoryA, categoryB], [editorB, b, postB, pubPostB, pubPostA, categoryB, categoryA]]) {
+    assert.equal((await payload.find({ ...postScope(editor), draft: true, where: { id: { equals: foreign.id } } })).totalDocs, 0)
+    assert.equal((await payload.findVersions({ ...postScope(editor), where: { parent: { equals: foreign.id } } })).totalDocs, 0)
+    await assert.rejects(payload.update({ ...postScope(editor), id: foreign.id, draft: true, data: { title: 'Forbidden' } }), denied)
+    await assert.rejects(payload.delete({ ...postScope(editor), id: foreign.id }), denied)
+    await assert.rejects(createPost(editor, tenant, 'Forbidden', 'forbidden', foreignCat), invalidPost)
+    const result = await payload.update({ ...postScope(editor), id: own.id, draft: true, data: { categories: [ownCat.id], relatedPosts: [related.id] } })
+    assert.deepEqual(result.relatedPosts, [related.id])
+    for (const caller of [editor, dual, admin]) {
+      await assert.rejects(payload.update({ ...postScope(caller), id: own.id, draft: true, data: { relatedPosts: [foreign.id] } }), invalidPost)
+      await assert.rejects(payload.update({ ...postScope(caller), id: own.id, draft: true, data: { categories: [foreignCat.id] } }), invalidPost)
+    }
+    await assert.rejects(payload.update({ ...postScope(editor), id: own.id, draft: true, data: { authors: [editor.id] } }), e => e?.status === 400)
+    const unchanged = await payload.findByID({ ...postScope(editor), id: own.id, draft: true })
+    assert.deepEqual(unchanged.relatedPosts, [related.id])
+    assert.deepEqual(unchanged.categories, [ownCat.id])
+    await assert.rejects(createPost(editor, tenant, 'Duplicate', 'shared-article', ownCat, false))
+  }
+  console.log('PASS W06 actual category hierarchy and Article draft relation isolation, scoped slugs and author denial')
+
+  // W07: the real plugin-generated index follows published source ownership.
+  const searchScope = user => ({ ...asUser(user), collection: 'search', depth: 0 })
+  for (const [editor, tenant, article, foreign, expectedCategory] of [[editorA, a, pubPostA, pubPostB, categoryA], [editorB, b, pubPostB, pubPostA, categoryB]]) {
+    const { docs } = await payload.find(searchScope(editor))
+    assert.equal(docs.length, 1)
+    assert.equal(docs[0].tenant, tenant.id)
+    assert.equal(docs[0].doc.value, article.id)
+    assert.equal(docs[0].categories[0].categoryID, String(expectedCategory.id))
+    assert.equal((await payload.find({ ...searchScope(editor), where: { 'doc.value': { equals: foreign.id } } })).totalDocs, 0)
+    await assert.rejects(payload.update({ ...searchScope(editor), id: docs[0].id, data: { title: 'Forged' } }), denied)
+    await assert.rejects(payload.delete({ ...searchScope(editor), id: docs[0].id }), denied)
+    await payload.update({ ...postScope(editor), id: article.id, draft: true, data: { title: 'Private revision', _status: 'draft' } })
+    assert.equal((await payload.find(searchScope(editor))).docs[0].title, article.title)
+  }
+  await assert.rejects(payload.find({ collection: 'search', overrideAccess: false }), denied)
+  assert.ok(!payload.collections.search.config.endpoints.some(endpoint => endpoint.path === '/reindex'))
+  console.log('PASS W07 native search index tenant isolation, draft exclusion and direct mutation denial')
+
+  // W08: public Article route remains host-scoped, published-only and minimally projected.
+  const { GET: getPost } = await import('../src/app/(frontend)/api/tenant-posts/[slug]/route.ts')
+  const requestPost = (host, slug) => getPost(new Request('http://127.0.0.1/api/tenant-posts/' + slug + '?draft=true', { headers: { host, 'x-forwarded-host': 'unknown.example.invalid' } }), { params: Promise.resolve({ slug }) })
+  for (const [host, title] of [['a.example.invalid', 'Article A'], ['b.example.invalid', 'Article B']]) {
+    const response = await requestPost(host, 'shared-article')
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { title, slug: 'shared-article' })
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.equal((await requestPost(host, 'draft-article')).status, 404)
+  }
+  assert.equal((await requestPost('unknown.example.invalid', 'shared-article')).status, 404)
+  await payload.delete({ ...postScope(editorA), id: pubPostA.id })
+  assert.equal((await payload.find(searchScope(editorA))).totalDocs, 0)
+  assert.equal((await payload.find(searchScope(editorB))).totalDocs, 1)
+  assert.equal((await requestPost('a.example.invalid', 'shared-article')).status, 404)
+  console.log('PASS W08 published Article route and tenant-specific source deletion/index cleanup')
 } finally {
   await payload.destroy()
 }
