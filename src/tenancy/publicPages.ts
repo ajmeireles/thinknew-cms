@@ -219,7 +219,8 @@ export async function publishedWebsiteForHost(payload: Payload, host: string | n
           if (!link) return null
           links.push({ link: { type: 'custom', label: link.label, url: link.href, newTab: link.newTab } })
         }
-        if (richText || links.length) body.push({ kind: 'cta', data: { richText, links } })
+        if (richText) body.push({ kind: 'richText', data: richText })
+        if (links.length) body.push({ kind: 'cta', data: { richText: null, links } })
       }
     }
     return { title: page.title, body }
