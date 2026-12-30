@@ -2,7 +2,7 @@ name: Website tenant integration
 on:
   push:
     branches: [test/tenant-website-integration]
-    paths: ['src/**', 'scripts/tenant-website-qualification.mjs', 'scripts/tenant-website-http.mjs', 'scripts/wrangler.tenant-ci.jsonc', 'package.json', 'pnpm-lock.yaml', '.github/workflows/tenant-website-integration.yml']
+    paths: ['src/**', 'scripts/tenant-website-qualification.mjs', 'scripts/tenant-website-http.mjs', 'scripts/tenant-website-browser.mjs', 'scripts/wrangler.tenant-ci.jsonc', 'package.json', 'pnpm-lock.yaml', '.github/workflows/tenant-website-integration.yml']
 permissions:
   contents: read
 jobs:
@@ -53,7 +53,9 @@ jobs:
         run: |
           echo "TENANT_HTTP_FIXTURE=$RUNNER_TEMP/tenant-http-fixture.json" >> "$GITHUB_ENV"
           TENANT_HTTP_FIXTURE="$RUNNER_TEMP/tenant-http-fixture.json" NODE_ENV=development node --import tsx scripts/tenant-website-qualification.mjs
-      - name: Qualify running Website and native Admin over HTTP
+      - name: Install pinned Chromium headless shell
+        run: pnpm exec playwright install --only-shell chromium
+      - name: Qualify running Website and native Admin over HTTP and browser
         run: |
           pnpm run generate:importmap
           pnpm exec next dev --webpack --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/tenant-next.log" 2>&1 &
@@ -64,3 +66,6 @@ jobs:
             sleep 2
           done
           node scripts/tenant-website-http.mjs || { tail -n 100 "$RUNNER_TEMP/tenant-next.log"; exit 1; }
+          node scripts/tenant-website-browser.mjs || { tail -n 100 "$RUNNER_TEMP/tenant-next.log"; exit 1; }
+          sha256sum 'src/app/(payload)/admin/importMap.js'
+          base64 -w 120 'src/app/(payload)/admin/importMap.js' | sed 's/^/GENERATED_IMPORT_MAP /'
