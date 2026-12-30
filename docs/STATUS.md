@@ -431,3 +431,8 @@ Next remains: investigate the published-version/SSR projection boundary with a f
 ### Migration rehearsal — legacy content and recovery (2026-12-30)
 
 CI #45 exposed pg_restore dependency conflicts when restoring the old dump over the upgraded schema. CI #46 passed clean-schema recovery; CI #48 passed explicit synthetic administrator and Page mapping after correcting SQL quoting. [CI #49](https://github.com/ajmeireles/thinknew-cms/actions/runs/52838094391) at 1f8a2f7583cd350a05b3380eb18a546a5e4693cd has passed the migration step including Article, Category and Page/Post version ownership and legacy snapshot recovery; final browser regression was still running at readback. This is direct SQL rehearsal, not a release migration or application startup on migrated data. Next qualify application startup against migrated data, then legacy media coordinates and navigation/search/redirect ownership as applicable. No hosted mutation.
+
+
+### Migrated application readback (2026-12-30)
+
+CI #49 completed successfully. [CI #50](https://github.com/ajmeireles/thinknew-cms/actions/runs/52840470888) at d89d4512948c1db80d51479e14b95549fbbf1977 passed the migration step including production-mode Payload startup and access-controlled legacy Page/Post/Category and version readback using the mapped synthetic platform user. Final HTTP/browser regression still running at readback. This is not a real login, hosted Worker qualification or media migration. Next: verify legacy media storage contract against deployed source and qualify compatible object coordinates in disposable R2. No hosted mutation.
