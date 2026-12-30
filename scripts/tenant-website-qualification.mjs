@@ -206,7 +206,7 @@ try {
       }
       await assert.rejects(payload.update({ ...navScope(caller), id: nav.id, data: { tenant: tenant.id === a.id ? b.id : a.id } }), e => e?.status === 400)
     }
-    for (const url of ['//evil.invalid', 'javascript:alert(1)', '/%2f/evil', '/a/../b']) {
+    for (const url of ['//evil.invalid', 'javascript:alert(1)', '/%2f/evil', '/a/../b', '/contact\n', '/contact\r']) {
       await assert.rejects(payload.update({ ...navScope(editor), id: nav.id, data: { headerItems: [custom(url, 'Unsafe')] } }), e => e?.status === 400)
     }
   }
