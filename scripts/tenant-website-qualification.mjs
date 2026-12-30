@@ -568,6 +568,7 @@ try {
         title: 'HTTP article ' + label, slug: 'http-article', generateSlug: false, tenant: tenant.id, _status: 'published', content: bodyFor('HTTP article body ' + label), categories: [category.id],
       } })
       await payload.update({ ...scope(editor), id: page.id, draft: false, data: {
+        _status: 'published',
         layout: [
           { blockType: 'content', columns: [{ size: 'full', richText: bodyFor('HTTP body ' + label), enableLink: true, link: { type: 'reference', label: 'Article link ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
           { blockType: 'cta', richText: bodyFor('CTA body ' + label), links: [{ link: { type: 'reference', label: 'CTA article ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
