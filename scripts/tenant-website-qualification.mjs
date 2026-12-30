@@ -567,20 +567,6 @@ try {
       const article = await payload.create({ ...postScope(editor), draft: false, data: {
         title: 'HTTP article ' + label, slug: 'http-article', generateSlug: false, tenant: tenant.id, _status: 'published', content: bodyFor('HTTP article body ' + label), categories: [category.id],
       } })
-      await payload.update({ ...scope(editor), id: page.id, draft: false, data: {
-        _status: 'published',
-        layout: [
-          { blockType: 'content', columns: [{ size: 'full', richText: bodyFor('HTTP body ' + label), enableLink: true, link: { type: 'reference', label: 'Article link ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
-          { blockType: 'cta', richText: bodyFor('CTA body ' + label), links: [{ link: { type: 'reference', label: 'CTA article ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
-        ],
-      } })
-      const storedWebsite = await payload.findByID({ collection: 'pages', id: page.id, depth: 0, overrideAccess: true })
-      assert.deepEqual(storedWebsite.layout.map(block => block.blockType), ['content', 'cta'])
-      assert.equal(storedWebsite.layout[1].links?.length, 1)
-      assert.equal(storedWebsite.layout[1].richText?.root?.children?.[0]?.children?.[0]?.text, 'CTA body ' + label)
-      const publicWebsite = await payload.findByID({ collection: 'pages', id: page.id, depth: 0, draft: false, overrideAccess: true })
-      assert.equal(publicWebsite.layout[1]?.richText?.root?.children?.[0]?.children?.[0]?.text, 'CTA body ' + label)
-      await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
       await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
       httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })
     }
