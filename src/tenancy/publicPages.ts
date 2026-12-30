@@ -14,8 +14,9 @@ async function publishedReference(payload: Payload, context: Record<string, unkn
   if ((relationTo !== 'pages' && relationTo !== 'posts') || (!isRecord(value) && typeof value !== 'number' && typeof value !== 'string')) return null
   const id = isRecord(value) ? value.id : value
   if (typeof id !== 'number' && typeof id !== 'string') return null
+  const collection = relationTo as 'pages' | 'posts'
   const result = await payload.find({
-    collection: relationTo,
+    collection,
     overrideAccess: false,
     context,
     draft: false,
