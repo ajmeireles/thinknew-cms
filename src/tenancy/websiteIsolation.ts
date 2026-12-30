@@ -1,5 +1,7 @@
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
 import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
+import { readTenantPage } from './publicPages'
+import { enforceHeroPageLinks } from './heroPageLinks'
 
 // Disposable integration candidate only. No hosted database or deployment.
 export const assertDisposableTenantDatabase = () => {
@@ -50,7 +52,8 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
       if (collection.slug === 'pages') {
         return {
           ...collection,
-          access: { ...collection.access, create: signedIn, read: signedIn, update: signedIn, delete: signedIn, readVersions: signedIn, unlock: signedIn },
+          access: { ...collection.access, create: signedIn, read: readTenantPage, update: signedIn, delete: signedIn, readVersions: signedIn, unlock: signedIn },
+          hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceHeroPageLinks] },
         }
       }
       // Defer all other Website/plugin collections until individually qualified.
