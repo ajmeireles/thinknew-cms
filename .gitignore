@@ -23,3 +23,7 @@ node_modules/
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Cloudflare local build/runtime state
+.open-next/
+.wrangler/

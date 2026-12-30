@@ -1,0 +1,26 @@
+{
+  "name": "thinknew-cms-dev",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-08-15",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "r2_buckets": [
+    {
+      "binding": "R2",
+      "bucket_name": "thinknew-cms-dev"
+    }
+  ],
+  "vars": {
+    "NEXT_PUBLIC_SERVER_URL": "https://cms-dev.thinknew.pt",
+    "THINKNEW_ALLOW_DEMO_SEED": "false",
+    "THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS": "100000"
+  }
+}

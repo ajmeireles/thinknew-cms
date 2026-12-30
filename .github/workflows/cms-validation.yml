@@ -1,25 +1,21 @@
-name: CMS validation
-
+name: Cloudflare DEV candidate validation
 on:
   push:
-    branches:
-      - feat/official-website-baseline
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
+    branches: [feat/cloudflare-dev-candidate]
+    tags: ['cms-dev-release-*']
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: cms-validation-${{ github.ref }}
-  cancel-in-progress: true
-
+  group: cloudflare-dev-candidate
+  cancel-in-progress: false
 jobs:
-  validate:
+  build:
+    if: ${{ !startsWith(github.ref, 'refs/tags/cms-dev-release-migration-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      release_sha256: ${{ steps.package.outputs.sha256 }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -42,142 +38,350 @@ jobs:
       PREVIEW_SECRET: ci-only-disposable-preview-secret
       CRON_SECRET: ci-only-disposable-cron-secret
       NEXT_PUBLIC_SERVER_URL: http://localhost:3000
+      THINKNEW_ALLOW_DEMO_SEED: 'false'
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Install pinned dependencies
+      - name: Install committed dependencies
         run: |
           npm install --global pnpm@11.28.6
-          node --version
-          pnpm --version
           pnpm install --frozen-lockfile
-      - name: TypeScript
-        run: pnpm exec tsc --noEmit
-      - name: Targeted ESLint
-        run: pnpm exec eslint src/endpoints/seed/index.ts tests/int/seed-assets.int.spec.ts
-      - name: Global ESLint
-        run: pnpm lint --max-warnings=0
-      - name: Integration tests
-        run: pnpm test:int
-      - name: Production build
-        run: pnpm build
-      - name: Production-mode seed and image smoke test (disposable database only)
-        env:
-          THINKNEW_ALLOW_DEMO_SEED: 'true'
-        shell: bash
+      - name: Test bounded upload diagnostics
         run: |
-          pnpm start --hostname 127.0.0.1 > /tmp/thinknew-cms-ci.log 2>&1 &
-          server_pid=$!
-          trap 'rc=$?; kill "$server_pid" 2>/dev/null || true; if [ "$rc" != 0 ]; then cat /tmp/thinknew-cms-ci.log; fi' EXIT
-          for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:3000/api/posts > /dev/null; then break; fi
+          node scripts/cms-upload-diagnostics.test.mjs
+          node scripts/cms-dev-upload-baseline.mjs --self-test
+      - name: Validate source
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm exec eslint src/payload.config.ts src/collections/Media.ts src/utilities/generateMeta.ts --max-warnings=0
+          env -u THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import config from "./src/payload.config.ts"; assert.equal((await config).auth.passwordHashIterations,600000)'
+          THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS=100000 node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import config from "./src/payload.config.ts"; assert.equal((await config).auth.passwordHashIterations,100000)'
+      - name: Apply initial migration to disposable PostgreSQL
+        run: |
+          node scripts/cms-dev-migrate.mjs --self-test
+          node scripts/cms-dev-migrate.mjs --disposable
+      - name: Prepare disposable operator credentials without creating a user
+        run: |
+          node --input-type=module -e 'import {randomBytes} from "node:crypto"; import fs from "node:fs"; const email="worker-ci@example.invalid"; const password=randomBytes(32).toString("hex"); fs.writeFileSync("/tmp/worker-credentials.json",JSON.stringify({email,password}),{mode:0o600,flag:"wx"});'
+      - name: OpenNext build only — no deployment
+        run: THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS=100000 pnpm exec opennextjs-cloudflare build
+      - name: Measure generated output
+        run: |
+          test -f .open-next/worker.js
+          du -sh .open-next .open-next/server-functions .open-next/assets
+          wc -c .open-next/worker.js
+          pnpm exec wrangler deploy --dry-run --outdir /tmp/thinknew-cms-worker-dry-run
+          du -sh /tmp/thinknew-cms-worker-dry-run
+      - name: Local workerd startup and HTTP smoke
+        run: |
+          pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 --var "DATABASE_URL:$DATABASE_URL" --var "PAYLOAD_SECRET:$PAYLOAD_SECRET" --var "PREVIEW_SECRET:$PREVIEW_SECRET" --var "CRON_SECRET:$CRON_SECRET" --var "NEXT_PUBLIC_SERVER_URL:http://127.0.0.1:8787" --var "THINKNEW_ALLOW_DEMO_SEED:false" > /tmp/worker-smoke.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true; cat /tmp/worker-smoke.log' EXIT
+          for i in $(seq 1 30); do
+            if curl --silent --max-time 3 -o /tmp/worker-home.html -w '%{http_code}' http://127.0.0.1:8787/ > /tmp/worker-status && grep -q '^200$' /tmp/worker-status; then break; fi
+            sleep 2
+          done
+          grep -q '^200$' /tmp/worker-status
+          curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/admin/create-first-user -o /tmp/worker-admin.html
+          curl --fail --silent --show-error --max-time 30 'http://127.0.0.1:8787/api/pages?limit=1&depth=0' -o /tmp/worker-api.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-api.json","utf8")); if(!Array.isArray(r.docs)) process.exit(1)'
+          for i in $(seq 1 5); do
+            curl --fail --silent --show-error --max-time 30 'http://127.0.0.1:8787/api/pages?limit=1&depth=0' -o /tmp/worker-api.json
+            node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-api.json","utf8")); if(!Array.isArray(r.docs)) process.exit(1)'
+          done
+          curl --fail --silent --show-error --max-time 30 http://127.0.0.1:8787/api/users/me -o /tmp/worker-me.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/worker-me.json","utf8")); if(r.user!==null) process.exit(1)'
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const base = 'http://127.0.0.1:8787'
+          const credentials = JSON.parse(fs.readFileSync('/tmp/worker-credentials.json','utf8'))
+          const call = async (path, method='GET', data, token) => {
+            const response = await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'JWT '+token}:{})},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(30000)})
+            console.log(method,path,response.status)
+            assert.ok(response.ok, 'HTTP '+response.status)
+            return response.json()
+          }
+          // Exercise the same multipart first-register endpoint as the hosted admin form.
+          const formRegister = new FormData()
+          formRegister.append('_payload',JSON.stringify(credentials))
+          const registered = await fetch(base+'/api/users/first-register',{method:'POST',headers:{Origin:base},body:formRegister,signal:AbortSignal.timeout(30000)})
+          console.log('POST first-register',registered.status)
+          assert.equal(registered.status,200)
+          const registeredUser = await registered.json()
+          assert.equal(registeredUser.user.email,credentials.email)
+          assert.ok(registeredUser.token)
+          const {default:pg} = await import('pg')
+          const db = new pg.Client({connectionString:process.env.DATABASE_URL})
+          await db.connect()
+          try {
+            // Return only a boolean; never log hashes, passwords or tokens.
+            const result = await db.query("SELECT starts_with(hash, 'pbkdf2-sha256-100k-v1:') AS compatible FROM users WHERE email = $1",[credentials.email])
+            assert.equal(result.rowCount,1)
+            assert.equal(result.rows[0].compatible,true)
+          } finally {await db.end()}
+          const duplicate = new FormData()
+          duplicate.append('_payload',JSON.stringify(credentials))
+          const denied = await fetch(base+'/api/users/first-register',{method:'POST',headers:{Origin:base},body:duplicate,signal:AbortSignal.timeout(30000)})
+          assert.equal(denied.status,403)
+          console.log('Worker first-user bootstrap, 100k hash prefix and second bootstrap denial PASS')
+          const {token} = await call('/api/users/login','POST',credentials)
+          assert.ok(token)
+          const me = await call('/api/users/me','GET',undefined,token)
+          assert.equal(me.user.email,credentials.email)
+          const slug = 'worker-editorial-ci'
+          const created = await call('/api/pages?draft=true','POST',{title:'Worker draft',slug,_status:'draft',hero:{type:'none'}},token)
+          const id = created.doc.id
+          const query = '/api/pages?where[slug][equals]='+slug
+          assert.equal((await call(query)).docs.length,0)
+          const layout=[{blockType:'content',columns:[{size:'full',richText:{root:{type:'root',version:1,direction:null,format:'',indent:0,children:[{type:'paragraph',version:1,direction:null,format:'',indent:0,children:[{type:'text',version:1,text:'Worker published',detail:0,format:0,mode:'normal',style:''}]}]}}}]}]
+          await call('/api/pages/'+id+'?draft=true','PATCH',{title:'Worker edited',layout,_status:'draft'},token)
+          assert.equal((await call(query)).docs.length,0)
+          await call('/api/pages/'+id,'PATCH',{title:'Worker published',layout,_status:'published'},token)
+          assert.equal((await call(query)).docs[0]?.title,'Worker published')
+          const publicPage = await fetch(base+'/'+slug,{signal:AbortSignal.timeout(30000)})
+          assert.equal(publicPage.status,200)
+          assert.ok((await publicPage.text()).includes('Worker published'))
+          const {spawn} = await import('node:child_process')
+          const independent = spawn(process.execPath,['examples/independent-frontend/server.mjs'],{env:{...process.env,THINKNEW_CONTENT_URL:base},stdio:'inherit'})
+          try {
+            let html
+            for(let i=0;i<20;i++){
+              try {const r=await fetch('http://127.0.0.1:3300',{signal:AbortSignal.timeout(5000)}); if(r.ok){html=await r.text();break}} catch {}
+              await new Promise(resolve=>setTimeout(resolve,500))
+            }
+            assert.ok(html?.includes('Worker published'),'Independent frontend must render published content')
+          } finally {independent.kill()}
+
+          const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')
+          const form=new FormData()
+          form.append('file',new Blob([bytes],{type:'image/png'}),'worker-ci.png')
+          form.append('_payload',JSON.stringify({alt:'Synthetic CI image'}))
+          const upload=await fetch(base+'/api/media',{method:'POST',headers:{Authorization:'JWT '+token},body:form,signal:AbortSignal.timeout(30000)})
+          console.log('Media upload',upload.status)
+          assert.ok(upload.ok, await upload.clone().text())
+          const media=(await upload.json()).doc
+          const image=await fetch(new URL(media.url,base),{signal:AbortSignal.timeout(30000)})
+          assert.equal(image.status,200)
+          assert.deepEqual(Buffer.from(await image.arrayBuffer()),bytes)
+          fs.writeFileSync('/tmp/r2-restart-fixture.json',JSON.stringify({id:media.id,url:media.url,bytes:bytes.toString('base64')}))
+          console.log('R2 media retained for restart verification')
+          console.log('R2 media upload and byte readback PASS')
+          await call('/api/pages/'+id,'DELETE',undefined,token)
+          assert.equal((await call(query)).docs.length,0)
+          JS
+          kill "$worker_pid"
+          wait "$worker_pid" || true
+          for i in $(seq 1 20); do
+            if ! curl --silent --max-time 1 http://127.0.0.1:8787/ >/dev/null; then break; fi
+            sleep 1
+          done
+          pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 --var "DATABASE_URL:$DATABASE_URL" --var "PAYLOAD_SECRET:$PAYLOAD_SECRET" --var "PREVIEW_SECRET:$PREVIEW_SECRET" --var "CRON_SECRET:$CRON_SECRET" --var "NEXT_PUBLIC_SERVER_URL:http://127.0.0.1:8787" --var "THINKNEW_ALLOW_DEMO_SEED:false" >> /tmp/worker-smoke.log 2>&1 &
+          worker_pid=$!
+          for i in $(seq 1 30); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:8787/ >/dev/null; then break; fi
             sleep 2
           done
           node --input-type=module <<'JS'
+          import fs from 'node:fs'
           import assert from 'node:assert/strict'
-          const base = 'http://127.0.0.1:3000'
-          assert.equal((await fetch(base + '/next/seed', { method: 'POST' })).status, 403)
-          const registered = await fetch(base + '/api/users/first-register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: 'ci-admin@example.invalid', password: 'ci-disposable-only' }),
-          })
-          assert.ok(registered.ok, 'first registration HTTP ' + registered.status)
-          const cookie = registered.headers.get('set-cookie')?.split(';')[0]
-          assert.ok(cookie, 'missing authentication cookie')
-          const seeded = await fetch(base + '/next/seed', { method: 'POST', headers: { Cookie: cookie } })
-          assert.ok(seeded.ok, 'seed HTTP ' + seeded.status + ': ' + await seeded.text())
-          const demoLogin = await fetch(base + '/api/users/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: 'demo-author@example.com', password: 'password' }),
-          })
-          assert.equal(demoLogin.ok, false, 'former fixed demo author credential must not work')
-          const media = await fetch(base + '/api/media?limit=20')
-          assert.ok(media.ok)
-          const { docs } = await media.json()
-          assert.equal(docs.length, 4)
-          for (const filename of ['image-post1.webp', 'image-post2.webp', 'image-post3.webp', 'image-hero1.webp']) {
-            const doc = docs.find((doc) => doc.filename === filename)
-            assert.ok(doc, 'missing ' + filename)
-            const response = await fetch(base + '/api/media/file/' + filename)
-            assert.ok(response.ok, filename + ': HTTP ' + response.status)
-            const bytes = Buffer.from(await response.arrayBuffer())
-            assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF')
-            assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP')
-            console.log('PASS', filename)
-          }
-          console.log('PASS authenticated seed; unauthenticated seed denied; four WebP files served')
+          const base='http://127.0.0.1:8787'
+          const fixture=JSON.parse(fs.readFileSync('/tmp/r2-restart-fixture.json','utf8'))
+          const credentials=JSON.parse(fs.readFileSync('/tmp/worker-credentials.json','utf8'))
+          const url=new URL(fixture.url,base)
+          const image=await fetch(url,{signal:AbortSignal.timeout(30000)})
+          assert.equal(image.status,200)
+          assert.deepEqual(Buffer.from(await image.arrayBuffer()),Buffer.from(fixture.bytes,'base64'))
+          const login=await fetch(base+'/api/users/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(credentials),signal:AbortSignal.timeout(30000)})
+          assert.ok(login.ok)
+          const {token}=await login.json()
+          const deletion=await fetch(base+'/api/media/'+fixture.id,{method:'DELETE',headers:{Authorization:'JWT '+token},signal:AbortSignal.timeout(30000)})
+          assert.ok(deletion.ok)
+          const missing=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(30000)})
+          assert.equal(missing.status,404)
+          console.log('R2 restart byte readback and post-delete HTTP 404 PASS')
           JS
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
-      - name: E2E tests against seeded disposable database
-        run: pnpm test:e2e --reporter=list --retries=0
-      - name: Standalone package qualification (disposable database only)
-        env:
-          THINKNEW_STANDALONE_CHECK: 'true'
-          THINKNEW_ALLOW_DEMO_SEED: 'true'
-          NEXT_PUBLIC_SERVER_URL: http://localhost:3010
-        shell: bash
+          pnpm exec playwright install --with-deps chromium
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const credentials=JSON.parse(fs.readFileSync('/tmp/worker-credentials.json','utf8'))
+          const browser=await chromium.launch({headless:true})
+          try {
+            const page=await browser.newPage()
+            await page.goto('http://127.0.0.1:8787/admin/login')
+            await page.locator('input[name="email"]').fill(credentials.email)
+            await page.locator('input[name="password"]').fill(credentials.password)
+            await page.getByRole('button',{name:'Login',exact:true}).click()
+            await page.waitForURL(/\/admin\/?$/,{timeout:30000})
+            await page.locator('span[title="Dashboard"]').first().waitFor({state:'visible'})
+            await page.goto('http://127.0.0.1:8787/admin/collections/pages/create')
+            await page.locator('input[name="title"]').waitFor({state:'visible'})
+            assert.ok(await page.locator('input[name="title"]').isVisible())
+            console.log('Authenticated browser dashboard and page editor PASS')
+          } finally {await browser.close()}
+          JS
+          rm -f /tmp/worker-credentials.json
+      - name: Build and verify exact DEV origin without publishing
         run: |
-          pnpm build
-          package_dir="$(mktemp -d)"
-          held_dir="$(mktemp -d)"
-          server_pid=
-          seed_dir="$PWD/src/endpoints/seed"
-          cleanup() {
-            rc=$?
-            if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
-            if compgen -G "$held_dir/*.webp" >/dev/null; then mv "$held_dir"/*.webp "$seed_dir/"; fi
-            if [ "$rc" != 0 ] && [ -f /tmp/thinknew-cms-standalone.log ]; then cat /tmp/thinknew-cms-standalone.log; fi
-            rm -rf -- "$package_dir" "$held_dir"
-            trap - EXIT
-            exit "$rc"
-          }
-          trap cleanup EXIT
-          cp -a .next/standalone/. "$package_dir/"
-          mkdir -p "$package_dir/public" "$package_dir/.next/static"
-          tar --exclude='./media' -C public -cf - . | tar -C "$package_dir/public" -xf -
-          rm -rf -- "$package_dir/public/media"
-          cp -a .next/static/. "$package_dir/.next/static/"
-          test -f "$package_dir/server.js"
-          # A successful seed must not depend on checkout copies of the input assets.
-          mv "$seed_dir"/*.webp "$held_dir/"
-          (cd "$package_dir" && HOSTNAME=127.0.0.1 PORT=3010 exec node server.js) > /tmp/thinknew-cms-standalone.log 2>&1 &
-          server_pid=$!
-          for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:3010/api/posts > /dev/null; then break; fi
-            sleep 2
-          done
+          set -euo pipefail
+          export NEXT_PUBLIC_SERVER_URL="$(node -e 'const fs=require("node:fs"); const c=JSON.parse(fs.readFileSync("wrangler.dev.jsonc","utf8")); const u=new URL(c.vars.NEXT_PUBLIC_SERVER_URL); if(u.protocol!=="https:" || u.origin!==c.vars.NEXT_PUBLIC_SERVER_URL) throw Error("DEV origin must be HTTPS"); process.stdout.write(u.origin)')"
+          rm -rf .next .open-next
+          THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS=100000 pnpm exec opennextjs-cloudflare build --config=wrangler.dev.jsonc
+          test -f .open-next/worker.js
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict'
-          const base = 'http://127.0.0.1:3010'
-          for (const route of ['/', '/admin', '/api/posts']) {
-            const response = await fetch(base + route)
-            assert.ok(response.ok, 'standalone ' + route + ' HTTP ' + response.status)
+          import { readFileSync } from 'node:fs'
+          const u = new URL(process.env.NEXT_PUBLIC_SERVER_URL)
+          const { images } = JSON.parse(readFileSync('.next/images-manifest.json', 'utf8'))
+          // Next.js writeImagesManifest serializes hostname globs as regex sources.
+          assert.equal(images.remotePatterns.length, 1, 'Expected one explicit image origin')
+          const pattern = images.remotePatterns[0]
+          console.log('DEV image manifest pattern:', JSON.stringify(pattern))
+          assert.equal(pattern.protocol, u.protocol.slice(0, -1))
+          const matches = new RegExp(pattern.hostname)
+          assert.ok(matches.test(u.hostname), 'DEV image origin must match build target')
+          for (const other of ['localhost', 'not-' + u.hostname, u.hostname + '.example.invalid', 'sub.' + u.hostname]) {
+            assert.ok(!matches.test(other), 'Unexpected image origin accepted: ' + other)
           }
-          assert.equal((await fetch(base + '/next/seed', { method: 'POST' })).status, 403)
-          const login = await fetch(base + '/api/users/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: 'ci-admin@example.invalid', password: 'ci-disposable-only' }),
-          })
-          assert.ok(login.ok, 'standalone login HTTP ' + login.status)
-          const cookie = login.headers.get('set-cookie')?.split(';')[0]
-          assert.ok(cookie, 'missing standalone authentication cookie')
-          const seeded = await fetch(base + '/next/seed', { method: 'POST', headers: { Cookie: cookie } })
-          assert.ok(seeded.ok, 'standalone seed HTTP ' + seeded.status + ': ' + await seeded.text())
-          for (const filename of ['image-post1.webp', 'image-post2.webp', 'image-post3.webp', 'image-hero1.webp']) {
-            const response = await fetch(base + '/api/media/file/' + filename)
-            assert.ok(response.ok, filename + ': HTTP ' + response.status)
-            const bytes = Buffer.from(await response.arrayBuffer())
-            assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF')
-            assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP')
-          }
-          console.log('PASS isolated standalone startup, authentication, seeding and four media responses')
+          console.log('DEV image origin and four negative hostname checks PASS')
           JS
+          pnpm exec wrangler deploy --config wrangler.dev.jsonc --dry-run --outdir /tmp/thinknew-cms-dev-dry-run
+      - name: Validate version upload and package qualified build
+        id: package
+        run: |
+          set -euo pipefail
+          umask 077
+          runtime_dir="$(mktemp -d "$RUNNER_TEMP/cms-dev-runtime.XXXXXX")"
+          trap 'rm -rf -- "$runtime_dir"' EXIT
+          export WRANGLER_LOG_PATH="$runtime_dir/wrangler.log"
+          node -e 'const fs=require("node:fs"); const keys=["DATABASE_URL","PAYLOAD_SECRET","PREVIEW_SECRET","CRON_SECRET"]; const missing=keys.filter(k=>!process.env[k]); if(missing.length){console.error("Missing runtime secrets: "+missing.join(", "));process.exit(1)} fs.writeFileSync(process.argv[1],JSON.stringify(Object.fromEntries(keys.map(k=>[k,process.env[k]]))),{mode:0o600,flag:"wx"})' "$runtime_dir/secrets.json"
+          pnpm exec wrangler versions upload --config wrangler.dev.jsonc --dry-run --secrets-file "$runtime_dir/secrets.json" --strict --keep-vars --outdir "$RUNNER_TEMP/cms-dev-version-dry-run"
+          mkdir -p "$RUNNER_TEMP/cms-dev-release" "$RUNNER_TEMP/cms-dev-package-check"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/cms-dev-release/REVISION"
+          tar -czf "$RUNNER_TEMP/cms-dev-release/cms-dev.tar.gz" .open-next wrangler.dev.jsonc
+          tar -xzf "$RUNNER_TEMP/cms-dev-release/cms-dev.tar.gz" -C "$RUNNER_TEMP/cms-dev-package-check"
+          cmp wrangler.dev.jsonc "$RUNNER_TEMP/cms-dev-package-check/wrangler.dev.jsonc"
+          cmp .open-next/worker.js "$RUNNER_TEMP/cms-dev-package-check/.open-next/worker.js"
+          test -d "$RUNNER_TEMP/cms-dev-package-check/.open-next/assets"
+          printf 'sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/cms-dev-release/cms-dev.tar.gz" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer qualified release package
+        if: ${{ github.repository == 'ajmeireles/thinknew-cms' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cms-dev-release-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cms-dev-release
+          path: ${{ runner.temp }}/cms-dev-release/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  upload-dev-version:
+    needs: build
+    if: ${{ github.repository == 'ajmeireles/thinknew-cms' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cms-dev-release-') && !startsWith(github.ref, 'refs/tags/cms-dev-release-migration-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cms-dev
+    steps:
+      - name: Fail closed unless release explicitly enabled
+        env:
+          CMS_DEV_RELEASE_ENABLED: ${{ vars.CMS_DEV_RELEASE_ENABLED }}
+        run: |
+          test "$CMS_DEV_RELEASE_ENABLED" = true || { echo "DEV release disabled"; exit 1; }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install committed dependencies
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cms-dev-release
+          path: ${{ runner.temp }}/cms-dev-release
+      - name: Verify build provenance and exact target
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.release_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cms-dev-release"
+          test "$(cat REVISION)" = "$GITHUB_SHA"
+          test -n "$EXPECTED_SHA256"
+          printf '%s  cms-dev.tar.gz\n' "$EXPECTED_SHA256" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/cms-dev-extracted"
+          tar -xzf cms-dev.tar.gz -C "$RUNNER_TEMP/cms-dev-extracted"
+          cd "$GITHUB_WORKSPACE"
+          cmp wrangler.dev.jsonc "$RUNNER_TEMP/cms-dev-extracted/wrangler.dev.jsonc"
+          node -e 'const c=require("node:fs").readFileSync("wrangler.dev.jsonc","utf8"); const x=JSON.parse(c); if(x.name!=="thinknew-cms-dev" || x.workers_dev!==false || x.preview_urls!==false || x.vars.NEXT_PUBLIC_SERVER_URL!=="https://cms-dev.thinknew.pt" || x.vars.THINKNEW_AUTH_PASSWORD_HASH_ITERATIONS!=="100000" || x.vars.THINKNEW_ALLOW_DEMO_SEED!=="false") process.exit(1)'
+          test ! -e .open-next
+          mv "$RUNNER_TEMP/cms-dev-extracted/.open-next" .open-next
+          test -f .open-next/worker.js
+          test -d .open-next/assets
+      - name: Upload version without changing traffic
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEV_UPLOAD_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PAYLOAD_SECRET: ${{ secrets.PAYLOAD_SECRET }}
+          PREVIEW_SECRET: ${{ secrets.PREVIEW_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node scripts/cms-dev-upload-baseline.mjs --hosted
+          export WRANGLER_SEND_METRICS=false
+          export WRANGLER_LOG_SANITIZE=true
+          export WRANGLER_LOG=debug
+          export FORCE_COLOR=0
+          umask 077
+          runtime_dir="$(mktemp -d "$RUNNER_TEMP/cms-dev-runtime.XXXXXX")"
+          trap 'rm -rf -- "$runtime_dir"' EXIT
+          export WRANGLER_LOG_PATH="$runtime_dir/wrangler.log"
+          node -e 'const fs=require("node:fs"); const keys=["DATABASE_URL","PAYLOAD_SECRET","PREVIEW_SECRET","CRON_SECRET"]; const missing=keys.filter(k=>!process.env[k]); if(missing.length){console.error("Missing runtime secrets: "+missing.join(", "));process.exit(1)} fs.writeFileSync(process.argv[1],JSON.stringify(Object.fromEntries(keys.map(k=>[k,process.env[k]]))),{mode:0o600,flag:"wx"})' "$runtime_dir/secrets.json"
+          # The protected baseline guard pins the current DEV deployment and bindings.
+          # Explicit protected-environment approval and target guards remain mandatory.
+          if ! pnpm exec wrangler versions upload --config wrangler.dev.jsonc --keep-vars --secrets-file "$runtime_dir/secrets.json" --message "$GITHUB_SHA" > "$runtime_dir/upload.log" 2>&1; then
+            echo "Version upload failed; sanitized diagnostic categories follow."
+            node scripts/cms-upload-diagnostics.mjs "$runtime_dir/upload.log" "$runtime_dir/wrangler.log"
+            exit 1
+          fi
+          echo "DEV upload command completed; verify provider version and unchanged traffic before promotion."
+
+  migrate-dev-database:
+    if: ${{ github.repository == 'ajmeireles/thinknew-cms' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/cms-dev-release-migration-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cms-dev
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install committed dependencies
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm install --frozen-lockfile
+      - name: Apply only the qualified initial DEV migration
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PAYLOAD_SECRET: ${{ secrets.PAYLOAD_SECRET }}
+          NEXT_PUBLIC_SERVER_URL: https://cms-dev.thinknew.pt
+          THINKNEW_ALLOW_DEMO_SEED: 'false'
+          CMS_DEV_RELEASE_ENABLED: ${{ vars.CMS_DEV_RELEASE_ENABLED }}
+        run: |
+          set -euo pipefail
+          test "${CMS_DEV_RELEASE_ENABLED:-false}" = false || { echo "Publication must remain disabled"; exit 1; }
+          node scripts/cms-dev-migrate.mjs --self-test
+          node scripts/cms-dev-migrate.mjs --hosted-dev

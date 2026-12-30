@@ -11,4 +11,5 @@
 ## Shared engineering and continuity
 
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) and recover [docs/STATUS.md](docs/STATUS.md) before starting work. Verify the actual Git revision and task scope.
+- Consult [ThinkNew Infrastructure](https://github.com/ajmeireles/thinknew-infrastructure) for relevant infrastructure capabilities and [ThinkNew Connectors](https://github.com/ajmeireles/thinknew-connectors) for relevant integration capabilities. These are transverse repositories; other ThinkNew repositories are historical consultation sources, not active work targets. Reuse verified evidence and contribute reusable findings to the responsible repository within existing authority; do not duplicate canonical records. GitHub is authoritative, not chat memory.
 - Use the handoff procedure in [docs/STATUS.md](docs/STATUS.md) at the end of each session.
