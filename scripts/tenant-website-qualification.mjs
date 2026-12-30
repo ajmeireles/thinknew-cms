@@ -576,6 +576,7 @@ try {
       const storedWebsite = await payload.findByID({ collection: 'pages', id: page.id, depth: 0, overrideAccess: true })
       assert.deepEqual(storedWebsite.layout.map(block => block.blockType), ['content', 'cta'])
       assert.equal(storedWebsite.layout[1].links?.length, 1)
+      assert.equal(storedWebsite.layout[1].richText?.root?.children?.[0]?.children?.[0]?.text, 'CTA body ' + label)
       await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
       await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
       httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })
