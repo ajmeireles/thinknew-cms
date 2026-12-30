@@ -3,6 +3,45 @@ import { safeNavigationPath } from './navigationPath'
 import { safeRedirectPath } from './redirectIsolation'
 import { isPlainRichText } from './plainRichText'
 
+export type WebsiteBodyItem =
+  | { kind: 'richText'; data: unknown }
+  | { kind: 'cta'; data: unknown }
+  | { kind: 'link'; data: { label: string; href: string; newTab?: boolean | null } }
+
+const isRecord = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object')
+
+async function publishedReference(payload: Payload, context: Record<string, unknown>, tenant: number, relationTo: unknown, value: unknown) {
+  if ((relationTo !== 'pages' && relationTo !== 'posts') || (!isRecord(value) && typeof value !== 'number' && typeof value !== 'string')) return null
+  const id = isRecord(value) ? value.id : value
+  if (typeof id !== 'number' && typeof id !== 'string') return null
+  const result = await payload.find({
+    collection: relationTo,
+    overrideAccess: false,
+    context,
+    draft: false,
+    depth: 0,
+    limit: 2,
+    select: { slug: true },
+    where: { and: [{ tenant: { equals: tenant } }, { id: { equals: id } }, { _status: { equals: 'published' } }] },
+  })
+  const doc = result.docs.length === 1 ? result.docs[0] : null
+  return doc?.slug ? { id: doc.id, slug: doc.slug } : null
+}
+
+async function projectWebsiteLink(payload: Payload, context: Record<string, unknown>, tenant: number, input: unknown) {
+  if (!isRecord(input) || typeof input.label !== 'string' || input.label.length > 200) return null
+  if (input.type === 'custom') {
+    return typeof input.url === 'string' && safeNavigationPath(input.url)
+      ? { label: input.label, href: input.url, newTab: input.newTab === true } : null
+  }
+  if (input.type !== 'reference' || !isRecord(input.reference)) return null
+  const target = await publishedReference(payload, context, tenant, input.reference.relationTo, input.reference.value)
+  if (!target) return null
+  const href = input.reference.relationTo === 'posts' ? '/posts/' + encodeURIComponent(target.slug) : '/' + encodeURIComponent(target.slug)
+  return { label: input.label, href, newTab: input.newTab === true }
+}
+
+
 // Server-owned capability shared across Next.js route bundles in the same process.
 // Serialized request parameters cannot manufacture a symbol, including this registry symbol.
 const publicRead = Symbol.for('thinknew.cms.disposable.public-page-read.v1')
@@ -157,12 +196,33 @@ export async function publishedWebsiteForHost(payload: Payload, host: string | n
     const result = await payload.find({ collection, overrideAccess: false, context, draft: false, depth: 0, limit: 2, where, select: { title: true, slug: true, hero: true, layout: true } })
     if (result.docs.length !== 1) return null
     const page = result.docs[0]
-    const body = [page.hero?.richText, ...(page.layout ?? []).flatMap(block =>
-      block.blockType === 'content' ? (block.columns ?? []).map(column => column.richText) : [])]
-    return { title: page.title, body: body.filter(isPlainRichText) }
+    const body: WebsiteBodyItem[] = []
+    if (isPlainRichText(page.hero?.richText)) body.push({ kind: 'richText', data: page.hero.richText })
+    for (const block of page.layout ?? []) {
+      if (block.blockType === 'content') {
+        for (const column of block.columns ?? []) {
+          if (isPlainRichText(column.richText)) body.push({ kind: 'richText', data: column.richText })
+          if (column.enableLink && column.link) {
+            const link = await projectWebsiteLink(payload, context, tenant, column.link)
+            if (!link) return null
+            body.push({ kind: 'link', data: link })
+          }
+        }
+      } else if (block.blockType === 'cta') {
+        const richText = isPlainRichText(block.richText) ? block.richText : null
+        const links = []
+        for (const row of block.links ?? []) {
+          const link = await projectWebsiteLink(payload, context, tenant, row.link)
+          if (!link) return null
+          links.push({ link: { type: 'custom', label: link.label, url: link.href, newTab: link.newTab } })
+        }
+        if (richText || links.length) body.push({ kind: 'cta', data: { richText, links } })
+      }
+    }
+    return { title: page.title, body }
   }
   const result = await payload.find({ collection, overrideAccess: false, context, draft: false, depth: 0, limit: 2, where, select: { title: true, slug: true, content: true } })
   if (result.docs.length !== 1) return null
   const post = result.docs[0]
-  return { title: post.title, body: [post.content].filter(isPlainRichText) }
+  return { title: post.title, body: isPlainRichText(post.content) ? [{ kind: 'richText', data: post.content } satisfies WebsiteBodyItem] : [] }
 }
