@@ -1,7 +1,7 @@
 import { BeforeSync, DocToSync } from '@payloadcms/plugin-search/types'
 import { APIError } from 'payload'
 
-export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searchDoc }) => {
+export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searchDoc, collectionSlug }) => {
   const { slug, id, categories, title, meta, tenant } = originalDoc
   const tenantID = typeof tenant === 'object' ? tenant?.id : tenant
   if (typeof tenantID !== 'number') throw new APIError('Search source tenant required', 400)
@@ -41,7 +41,7 @@ export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searc
         populatedCategories.push(doc)
       } else {
         console.error(
-          `Failed. Category not found when syncing collection '${collection}' with id: '${id}' to search.`,
+          `Failed. Category not found when syncing collection '${collectionSlug}' with id: '${id}' to search.`,
         )
       }
     }
