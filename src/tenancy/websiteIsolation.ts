@@ -1,5 +1,5 @@
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
-import type { Access, CollectionConfig, Plugin } from 'payload'
+import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
 
 // Disposable integration candidate only. No hosted database or deployment.
 export const assertDisposableTenantDatabase = () => {
@@ -14,8 +14,8 @@ export const assertDisposableTenantDatabase = () => {
 
 const isPlatform = (user: unknown): boolean =>
   Boolean(user && typeof user === 'object' && 'role' in user && user.role === 'platform')
-const platform: Access = ({ req }) => isPlatform(req.user)
-const signedIn: Access = ({ req }) => Boolean(req.user?.collection === 'users')
+const platform = ({ req }: AccessArgs) => isPlatform(req.user)
+const signedIn = ({ req }: AccessArgs) => Boolean(req.user?.collection === 'users')
 const restricted = { create: platform, read: platform, update: platform, delete: platform, readVersions: platform, unlock: platform }
 
 const tenants: CollectionConfig = {
@@ -28,7 +28,7 @@ const tenants: CollectionConfig = {
 export const tenantWebsiteIsolation: Plugin = (config) => {
   assertDisposableTenantDatabase()
   config.collections = [
-    ...(config.collections ?? []).map((collection) => {
+    ...(config.collections ?? []).map((collection): CollectionConfig => {
       if (collection.slug === 'users') {
         return {
           ...collection,
