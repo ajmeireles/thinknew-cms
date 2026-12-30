@@ -157,6 +157,43 @@ try {
     for (const child of children) child.kill()
     for (const server of servers) await new Promise(resolve => server.close(resolve))
   }
+  // D11: version history is a separate access surface from current documents.
+  // Read and restore permissions must be checked on the actual native operations.
+  const denied = error => [403, 404].includes(error?.status)
+  for (const [caller, ownTenant, ownDoc, foreignDoc] of [[scope, a, own, other], [scopeB, b, other, own]]) {
+    const ownHistory = await payload.findVersions({ ...caller, where: { parent: { equals: ownDoc.id } }, depth: 0, limit: 100 })
+    assert.ok(ownHistory.docs.length > 0, 'Own history must exist')
+    assert.ok(ownHistory.docs.every(doc => doc.version.tenant === ownTenant.id))
+    const foreignHistory = await payload.findVersions({ ...caller, where: { parent: { equals: foreignDoc.id } }, depth: 0, limit: 100 })
+    assert.equal(foreignHistory.totalDocs, 0)
+    // Privileged setup reads are confined to this synthetic test fixture.
+    const foreignVersion = (await payload.findVersions({ collection: 'articles', overrideAccess: true, where: { parent: { equals: foreignDoc.id } }, depth: 0, limit: 1 })).docs[0]
+    assert.ok(foreignVersion, 'Foreign history must exist')
+    const foreignBefore = await payload.findByID({ collection: 'articles', id: foreignDoc.id, overrideAccess: true, depth: 0, draft: false })
+    await assert.rejects(payload.findVersionByID({ ...caller, id: String(foreignVersion.id), depth: 0 }), denied)
+    await assert.rejects(payload.restoreVersion({ ...caller, id: String(foreignVersion.id) }), denied)
+    const foreignAfter = await payload.findByID({ collection: 'articles', id: foreignDoc.id, overrideAccess: true, depth: 0, draft: false })
+    assert.equal(foreignAfter.title, foreignBefore.title)
+    assert.equal(foreignAfter.tenant, foreignBefore.tenant)
+    const ownVersion = ownHistory.docs.find(doc => doc.version._status === 'published' && doc.version.title !== 'Platform edit')
+    assert.ok(ownVersion, 'An earlier published version must exist')
+    assert.equal((await payload.findVersionByID({ ...caller, id: String(ownVersion.id), depth: 0 })).version.tenant, ownTenant.id)
+    await payload.restoreVersion({ ...caller, id: String(ownVersion.id) })
+    const restored = await payload.findByID({ ...caller, id: ownDoc.id, depth: 0, draft: false })
+    assert.equal(restored.tenant, ownTenant.id)
+    assert.equal(restored.title, ownVersion.version.title)
+  }
+  console.log('PASS D11 symmetric version list/read/restore isolation and own restoration')
+  // D12: an authenticated editor with no tenant membership must not gain access.
+  const unassigned = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'unassigned@example.invalid', password: randomBytes(32).toString('hex'), role: 'editor', tenants: [] } })
+  const noTenant = { collection: 'articles', user: { ...unassigned, collection: 'users' }, overrideAccess: false }
+  await assert.rejects(payload.find(noTenant), denied)
+  await assert.rejects(payload.findByID({ ...noTenant, id: own.id }), denied)
+  await assert.rejects(payload.create({ ...noTenant, data: { title: 'Forbidden', tenant: a.id } }), denied)
+  await assert.rejects(payload.update({ ...noTenant, id: own.id, data: { title: 'Forbidden' } }), denied)
+  await assert.rejects(payload.delete({ ...noTenant, id: own.id }), denied)
+  await assert.rejects(payload.findVersions(noTenant), denied)
+  console.log('PASS D12 unassigned editor denied current and historical content access')
 } finally {
   await payload.destroy()
 }
