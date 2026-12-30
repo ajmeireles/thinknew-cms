@@ -319,6 +319,90 @@ try {
   await payload.delete({ ...mediaScope(editorB), id: mb.id })
   assert.equal((await runtime.env.R2.list()).objects.length, 0)
   console.log('PASS W10 private media ownership, real local R2 byte delivery and lifecycle, authenticated native endpoint, cross-tenant negatives')
+
+  // W11: real image processing and tenant-specific source relationship validation.
+  const { default: sharp } = await import('sharp')
+  const makePNG = color => sharp({ create: { width: 4, height: 3, channels: 3, background: color } }).png().toBuffer()
+  const uploadPNG = async (editor, tenant, color) => {
+    const data = await makePNG(color)
+    return payload.create({ ...mediaScope(editor), file: { data, name: 'synthetic.png', mimetype: 'image/png', size: data.length }, data: { tenant: tenant.id, alt: 'Synthetic image' } })
+  }
+  const imageA = await uploadPNG(editorA, a, '#d02030')
+  const imageB = await uploadPNG(editorB, b, '#2050d0')
+  const attachmentA = await upload(editorA, a, 'Synthetic attachment A')
+  const attachmentB = await upload(editorB, b, 'Synthetic attachment B')
+  assert.notEqual(imageA.prefix, imageB.prefix)
+  const invalidMedia = e => e?.status === 400 && String(e.message).includes('qualified image in the same tenant')
+  const mediaLayout = id => [{ blockType: 'mediaBlock', media: id }]
+  const lexicalBlock = (id, version = 2) => ({
+    root: { ...richText.root, children: [...richText.root.children, { type: 'block', version, format: '', fields: version === 2 ? { id: '64c000000000000000000001', blockName: '', blockType: 'mediaBlock', media: id } : { data: { blockType: 'mediaBlock', media: id } } }] },
+  })
+  for (const [editor, tenant, foreignTenant, ownImg, foreignImg, attachment, category, color] of [
+    [editorA, a, b, imageA, imageB, attachmentA, categoryA, [208, 32, 48]],
+    [editorB, b, a, imageB, imageA, attachmentB, categoryB, [32, 80, 208]],
+  ]) {
+    assert.equal(ownImg.mimeType, 'image/png')
+    assert.equal(ownImg.width, 4)
+    assert.equal(ownImg.height, 3)
+    const stored = Buffer.from(await (await runtime.env.R2.get(objectKey(ownImg))).arrayBuffer())
+    const decoded = await sharp(stored).raw().toBuffer({ resolveWithObject: true })
+    assert.deepEqual([...decoded.data.subarray(0, 3)], color)
+    const imageResponse = await fileRequest(editor, ownImg)
+    assert.equal(imageResponse.status, 200)
+    assert.equal(imageResponse.headers.get('content-type'), 'image/png')
+    assert.equal(imageResponse.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), stored)
+    rejectedResponse(await fileRequest(editor, foreignImg))
+    rejectedResponse(await fileRequest(null, ownImg))
+    const page = await createPage(editor, tenant, 'image-draft')
+    const post = await createPost(editor, tenant, 'Image draft', 'image-draft', category)
+    const pageData = { hero: { type: 'none', media: ownImg.id }, meta: { image: ownImg.id }, layout: mediaLayout(ownImg.id) }
+    const postData = { heroImage: ownImg.id, meta: { image: ownImg.id }, content: lexicalBlock(ownImg.id) }
+    await payload.update({ ...scope(editor), id: page.id, draft: true, data: pageData })
+    await payload.update({ ...postScope(editor), id: post.id, draft: true, data: postData })
+    for (const caller of [editor, dual, admin]) {
+      for (const data of [{ hero: { media: foreignImg.id } }, { meta: { image: foreignImg.id } }, { layout: mediaLayout(foreignImg.id) }]) {
+        await assert.rejects(payload.update({ ...scope(caller), id: page.id, draft: true, data }), invalidMedia)
+      }
+      for (const data of [{ heroImage: foreignImg.id }, { meta: { image: foreignImg.id } }, { content: lexicalBlock(foreignImg.id) }]) {
+        await assert.rejects(payload.update({ ...postScope(caller), id: post.id, draft: true, data }), invalidMedia)
+      }
+      await assert.rejects(payload.update({ ...scope(caller), id: page.id, draft: true, data: { tenant: foreignTenant.id } }), e => e?.status === 400)
+      await assert.rejects(payload.delete({ ...mediaScope(caller), id: ownImg.id }), e => e?.status === 400 && String(e.message).includes('historical reference'))
+    }
+    await assert.rejects(payload.update({ ...postScope(editor), id: post.id, draft: true, data: { content: lexicalBlock(foreignImg.id, 1) } }), e => e?.status === 400)
+    await assert.rejects(payload.update({ ...scope(editor), id: page.id, draft: true, data: { hero: { richText: lexicalBlock(foreignImg.id) } } }), e => e?.status === 400)
+    await assert.rejects(payload.update({ ...scope(editor), id: page.id, draft: true, data: { hero: { media: attachment.id } } }), invalidMedia)
+    await assert.rejects(payload.update({ ...postScope(editor), id: post.id, draft: true, data: { heroImage: attachment.id } }), invalidMedia)
+    await assert.rejects(payload.update({ ...mediaScope(editor), id: ownImg.id, data: { mimeType: 'text/plain' } }), e => e?.status === 400)
+    const p = await payload.findByID({ ...scope(editor), id: page.id, draft: true })
+    const article = await payload.findByID({ ...postScope(editor), id: post.id, draft: true })
+    assert.equal(p.hero.media, ownImg.id)
+    assert.equal(p.meta.image, ownImg.id)
+    assert.equal(p.layout[0].media, ownImg.id)
+    assert.equal(article.heroImage, ownImg.id)
+    assert.equal(article.meta.image, ownImg.id)
+    assert.equal(article.content.root.children.at(-1).fields.media, ownImg.id)
+    // Published source validation and generated index ownership are independent gates.
+    await assert.rejects(payload.create({ ...scope(editor), draft: false, data: { title: 'Forbidden', slug: 'forbidden-image-page', generateSlug: false, tenant: tenant.id, _status: 'published', ...pageData, meta: { image: foreignImg.id } } }), invalidMedia)
+    await assert.rejects(payload.create({ ...postScope(editor), draft: false, data: { title: 'Forbidden', slug: 'forbidden-image-post', generateSlug: false, tenant: tenant.id, _status: 'published', ...postData, heroImage: foreignImg.id, categories: [category.id] } }), invalidMedia)
+    await payload.create({ ...scope(editor), draft: false, data: { title: 'Image page', slug: 'image-page', generateSlug: false, tenant: tenant.id, _status: 'published', ...pageData } })
+    const pageResponse = await request(tenant.id === a.id ? 'a.example.invalid' : 'b.example.invalid', 'image-page')
+    assert.equal(pageResponse.status, 200)
+    assert.deepEqual(await pageResponse.json(), { title: 'Image page', slug: 'image-page' })
+    const pub = await payload.create({ ...postScope(editor), draft: false, data: { title: 'Image article', slug: 'image-article', generateSlug: false, tenant: tenant.id, _status: 'published', ...postData, categories: [category.id] } })
+    const indexed = await payload.find({ ...searchScope(editor), where: { 'doc.value': { equals: pub.id } } })
+    assert.equal(indexed.docs.length, 1)
+    assert.equal(indexed.docs[0].tenant, tenant.id)
+    assert.equal(indexed.docs[0].meta.image, ownImg.id)
+    const publicResponse = await requestPost(tenant.id === a.id ? 'a.example.invalid' : 'b.example.invalid', 'image-article')
+    assert.equal(publicResponse.status, 200)
+    assert.deepEqual(await publicResponse.json(), { title: 'Image article', slug: 'image-article' })
+    assert.deepEqual(Buffer.from(await (await runtime.env.R2.get(objectKey(ownImg))).arrayBuffer()), stored)
+    await payload.delete({ ...mediaScope(editor), id: attachment.id })
+  }
+  assert.equal((await runtime.env.R2.list()).objects.length, 2)
+  console.log('PASS W11 real PNG handling, scoped Page hero/SEO/block and Post hero/SEO/Lexical image references, search ownership, historical deletion protection')
 } finally {
   try { await payload.destroy() } finally { await runtime.dispose() }
 }

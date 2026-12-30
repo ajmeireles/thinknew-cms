@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { APIError, type Access, type CollectionBeforeOperationHook, type CollectionBeforeValidateHook } from 'payload'
+import { APIError, type Access, type CollectionBeforeOperationHook, type CollectionBeforeValidateHook, type CollectionBeforeDeleteHook } from 'payload'
 
 const idOf = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value :
     value && typeof value === 'object' && 'id' in value && typeof value.id === 'number' && Number.isSafeInteger(value.id) && value.id > 0
       ? value.id : undefined
+
+export const qualifiedImageMime = (value: unknown) =>
+  value === 'image/png'
 
 const validPrefix = (value: unknown): value is string =>
   typeof value === 'string' && /^tenant-media\/[1-9][0-9]*\/[a-f0-9-]{36}$/.test(value) && !/[\r\n]/.test(value)
@@ -64,8 +67,26 @@ export const enforceMediaOwnership: CollectionBeforeValidateHook = ({ data, orig
   }
   if (data?.folder != null || data?.caption != null) throw new APIError('Media folders and rich captions are not qualified', 400)
   if (data) {
+    if (operation === 'update') {
+      for (const field of ['mimeType', 'filesize', 'width', 'height'] as const) {
+        if (data[field] !== undefined && data[field] !== originalDoc?.[field]) {
+          throw new APIError('Stored media identity is immutable', 400)
+        }
+        data[field] = originalDoc?.[field]
+      }
+    }
     data.prefix = prefix
     data._objectKey = null
   }
   return data
+}
+
+
+// No image delete until reverse references across current documents and all historical
+// versions (including Lexical blocks) and concurrent writers have been qualified.
+export const protectReferencedImageLifecycle: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const media = await req.payload.findByID({ collection: 'media', id, overrideAccess: false, req, depth: 0, select: { mimeType: true } })
+  if (typeof media.mimeType === 'string' && media.mimeType.startsWith('image/')) {
+    throw new APIError('Image deletion awaits historical reference qualification', 400)
+  }
 }
