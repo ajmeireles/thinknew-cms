@@ -49,6 +49,19 @@ jobs:
           git diff --exit-code -- src/payload-types.ts
           pnpm exec eslint src/tenancy/ src/payload.config.ts src/collections/Pages/index.ts src/collections/Posts/index.ts src/collections/Categories.ts src/collections/Media.ts src/search/beforeSync.ts src/plugins/index.ts 'src/app/(frontend)/api/tenant-pages/[slug]/route.ts' 'src/app/(frontend)/api/tenant-posts/[slug]/route.ts' 'src/app/(frontend)/api/tenant-navigation/route.ts' 'src/app/(frontend)/api/tenant-redirect/route.ts' 'src/components/TenantWebsite/index.tsx' 'src/app/(frontend)/[slug]/page.tsx' 'src/app/(frontend)/posts/[slug]/page.tsx' 'src/app/(frontend)/layout.tsx' src/proxy.ts --max-warnings=0
           pnpm exec tsc --noEmit
+      - name: Generate isolated migration candidate
+        run: |
+          test "$DATABASE_URL" = 'postgresql://tenant_ci:tenant_ci_disposable@127.0.0.1:5432/tenant_ci'
+          CI=true NODE_ENV=production pnpm run payload migrate:create tenant_website_candidate
+          git status --short -- src/migrations
+          git diff -- src/migrations/index.ts
+          for file in src/migrations/*tenant_website_candidate.ts; do
+            test -f "$file"
+            sha256sum "$file"
+            cat "$file"
+          done
+          git restore -- src/migrations/index.ts
+          rm -f src/migrations/*tenant_website_candidate.ts src/migrations/*tenant_website_candidate.json
       - name: Qualify actual Website configuration
         run: |
           echo "TENANT_HTTP_FIXTURE=$RUNNER_TEMP/tenant-http-fixture.json" >> "$GITHUB_ENV"
