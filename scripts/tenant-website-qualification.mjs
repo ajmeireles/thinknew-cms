@@ -591,6 +591,19 @@ try {
         ],
       } })
       await payload.delete({ ...postScope(editor), id: obsolete.id })
+      const unpublished = await payload.create({ ...postScope(editor), draft: false, data: {
+        title: 'Unpublished target ' + label, slug: 'http-unpublished', generateSlug: false, tenant: tenant.id, _status: 'published', content: bodyFor('Unpublished body ' + label), categories: [category.id],
+      } })
+      await payload.create({ ...scope(editor), draft: false, data: {
+        title: 'Unpublished link page ' + label, slug: 'http-unpublished-link', generateSlug: false, tenant: tenant.id, _status: 'published',
+        hero: { type: 'none' }, layout: [
+          { blockType: 'content', columns: [{ size: 'full', richText: bodyFor('Retained unpublished content ' + label), enableLink: true, link: { type: 'reference', label: 'Unpublished link ' + label, reference: { relationTo: 'posts', value: unpublished.id } } }] },
+          { blockType: 'cta', richText: bodyFor('Retained unpublished CTA ' + label), links: [{ link: { type: 'reference', label: 'Unpublished CTA ' + label, reference: { relationTo: 'posts', value: unpublished.id } } }] },
+        ],
+      } })
+      await payload.update({ ...postScope(editor), id: unpublished.id, draft: false, data: { _status: 'draft' } })
+      const unpublishedReadback = await payload.findByID({ ...postScope(editor), id: unpublished.id, draft: false })
+      assert.equal(unpublishedReadback._status, 'draft')
       await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
       await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
       httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })
