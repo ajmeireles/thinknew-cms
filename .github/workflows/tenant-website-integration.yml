@@ -1,0 +1,69 @@
+name: Website tenant integration
+on:
+  push:
+    branches: [test/tenant-website-integration]
+    paths: ['src/**', 'scripts/tenant-website-qualification.mjs', 'package.json', 'pnpm-lock.yaml', '.github/workflows/tenant-website-integration.yml']
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tenant_ci
+          POSTGRES_PASSWORD: tenant_ci_disposable
+          POSTGRES_DB: tenant_ci
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U tenant_ci -d tenant_ci" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CI: 'true'
+      DATABASE_URL: postgresql://tenant_ci:tenant_ci_disposable@127.0.0.1:5432/tenant_ci
+      PAYLOAD_SECRET: ci-only-disposable-tenant-website-secret
+      PREVIEW_SECRET: ci-only-disposable-preview-secret
+      NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3000
+      THINKNEW_ALLOW_DEMO_SEED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Generate dependency lock against existing Website baseline
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm add --save-exact --lockfile-only @payloadcms/plugin-multi-tenant@3.97.0
+          pnpm install --frozen-lockfile
+          sha256sum package.json pnpm-lock.yaml
+      - name: Archive generated dependency lock
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: website-tenant-dependencies
+          path: |
+            package.json
+            pnpm-lock.yaml
+          retention-days: 1
+          if-no-files-found: error
+      - name: Check disposable guard
+        run: |
+          DATABASE_URL=postgresql://not-disposable.invalid node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import {assertDisposableTenantDatabase} from "./src/tenancy/websiteIsolation.ts"; assert.throws(assertDisposableTenantDatabase, /Disposable tenant Website CI database required/)'
+      - name: Qualify actual Website configuration
+        run: NODE_ENV=development node --import tsx scripts/tenant-website-qualification.mjs
+      - name: Generate types and check source
+        run: |
+          pnpm run generate:types
+          pnpm exec eslint src/tenancy/websiteIsolation.ts src/payload.config.ts --max-warnings=0
+          pnpm exec tsc --noEmit
+      - name: Archive generated types
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: website-tenant-types
+          path: src/payload-types.ts
+          retention-days: 1
