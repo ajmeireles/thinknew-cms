@@ -1,4 +1,4 @@
-import type { Access, Payload } from 'payload'
+import type { Access, Payload, Where } from 'payload'
 
 // Server-owned capability; request parameters cannot manufacture this symbol.
 const publicRead = Symbol('trusted published page delivery')
@@ -11,7 +11,8 @@ export const readTenantPage: Access = ({ req }) => {
   if (req.user?.collection === 'users') return true
   const tenant = req.context?.publicPageTenant
   if (req.context?.publicPageCapability !== publicRead || typeof tenant !== 'number') return false
-  return { and: [{ tenant: { equals: tenant } }, { _status: { equals: 'published' } }] }
+  const constraint: Where = { and: [{ tenant: { equals: tenant } }, { _status: { equals: 'published' } }] }
+  return constraint
 }
 
 export async function publishedPageForHost(payload: Payload, host: string | null, slug: string) {
