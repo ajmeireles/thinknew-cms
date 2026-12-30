@@ -212,7 +212,7 @@ export async function publishedWebsiteForHost(payload: Payload, host: string | n
           }
         }
       } else if (block.blockType === 'cta') {
-        const richText = isPlainRichText(block.richText) ? block.richText : null
+        const richText = block.richText ?? null
         const links = []
         for (const row of block.links ?? []) {
           const link = await projectWebsiteLink(payload, context, tenant, row.link)
