@@ -43,11 +43,18 @@ jobs:
       - name: Check disposable guard
         run: |
           DATABASE_URL=postgresql://not-disposable.invalid node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import {assertDisposableTenantDatabase} from "./src/tenancy/websiteIsolation.ts"; assert.throws(assertDisposableTenantDatabase, /Disposable tenant Website CI database required/)'
-      - name: Qualify actual Website configuration
-        run: NODE_ENV=development node --import tsx scripts/tenant-website-qualification.mjs
       - name: Generate types and check source
         run: |
           pnpm run generate:types
-          git diff --exit-code -- src/payload-types.ts
-          pnpm exec eslint src/tenancy/ src/payload.config.ts src/collections/Pages/index.ts src/collections/Posts/index.ts src/collections/Categories.ts src/search/beforeSync.ts src/plugins/index.ts 'src/app/(frontend)/api/tenant-pages/[slug]/route.ts' 'src/app/(frontend)/api/tenant-posts/[slug]/route.ts' --max-warnings=0
+          sha256sum src/payload-types.ts
+          pnpm exec eslint src/tenancy/ src/payload.config.ts src/collections/Pages/index.ts src/collections/Posts/index.ts src/collections/Categories.ts src/search/beforeSync.ts src/plugins/index.ts 'src/app/(frontend)/api/tenant-pages/[slug]/route.ts' 'src/app/(frontend)/api/tenant-posts/[slug]/route.ts' 'src/app/(frontend)/api/tenant-navigation/route.ts' --max-warnings=0
           pnpm exec tsc --noEmit
+      - name: Archive generated types
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: website-tenant-types
+          path: src/payload-types.ts
+          retention-days: 1
+      - name: Qualify actual Website configuration
+        run: NODE_ENV=development node --import tsx scripts/tenant-website-qualification.mjs

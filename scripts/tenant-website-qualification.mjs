@@ -190,10 +190,49 @@ try {
     assert.equal((await requestPost(host, 'draft-article')).status, 404)
   }
   assert.equal((await requestPost('unknown.example.invalid', 'shared-article')).status, 404)
+  // W09: per-tenant navigation using the native global-like collection.
+  const navScope = user => ({ ...asUser(user), collection: 'tenant-navigation', context, depth: 0 })
+  const navLink = (relationTo, target, label) => ({ link: { type: 'reference', label, reference: { relationTo, value: target.id } } })
+  const custom = (url, label) => ({ link: { type: 'custom', url, label } })
+  const navs = []
+  for (const [editor, tenant, ownPage, ownPost, draftPage, foreignPage, foreignPost, label] of [[editorA, a, publishedA, pubPostA, pageA, publishedB, pubPostB, 'A'], [editorB, b, publishedB, pubPostB, pageB, publishedA, pubPostA, 'B']]) {
+    const data = { tenant: tenant.id, headerItems: [navLink('pages', ownPage, 'Home ' + label), navLink('pages', draftPage, 'Private')], footerItems: [navLink('posts', ownPost, 'Article ' + label), custom('/contact', 'Contact ' + label)] }
+    const nav = await payload.create({ ...navScope(editor), data })
+    navs.push(nav)
+    await assert.rejects(payload.create({ ...navScope(editor), data }))
+    for (const caller of [editor, dual, admin]) {
+      for (const [field, ref] of [['headerItems', navLink('pages', foreignPage, 'Cross tenant')], ['footerItems', navLink('posts', foreignPost, 'Cross tenant')]]) {
+        await assert.rejects(payload.update({ ...navScope(caller), id: nav.id, data: { [field]: [ref] } }), e => e?.status === 400 && String(e.message).includes('same tenant'))
+      }
+      await assert.rejects(payload.update({ ...navScope(caller), id: nav.id, data: { tenant: tenant.id === a.id ? b.id : a.id } }), e => e?.status === 400)
+    }
+    for (const url of ['//evil.invalid', 'javascript:alert(1)', '/%2f/evil', '/a/../b']) {
+      await assert.rejects(payload.update({ ...navScope(editor), id: nav.id, data: { headerItems: [custom(url, 'Unsafe')] } }), e => e?.status === 400)
+    }
+  }
+  for (const [editor, own, foreign] of [[editorA, navs[0], navs[1]], [editorB, navs[1], navs[0]]]) {
+    assert.deepEqual((await payload.find(navScope(editor))).docs.map(doc => doc.id), [own.id])
+    await assert.rejects(payload.findByID({ ...navScope(editor), id: foreign.id }), denied)
+    await assert.rejects(payload.update({ ...navScope(editor), id: foreign.id, data: { headerItems: [] } }), denied)
+    await assert.rejects(payload.delete({ ...navScope(editor), id: foreign.id }), denied)
+  }
+  await assert.rejects(payload.find(navScope(unassigned)), denied)
+  await assert.rejects(payload.find({ collection: 'tenant-navigation', overrideAccess: false }), denied)
+  const { GET: getNavigation } = await import('../src/app/(frontend)/api/tenant-navigation/route.ts')
+  const requestNav = host => getNavigation(new Request('http://127.0.0.1/api/tenant-navigation?tenant=spoof&draft=true', { headers: { host, 'x-forwarded-host': host.startsWith('a.') ? 'b.example.invalid' : 'a.example.invalid' } }))
+  for (const [host, label] of [['a.example.invalid', 'A'], ['b.example.invalid', 'B']]) {
+    const res = await requestNav(host)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(await res.json(), { header: [{ label: 'Home ' + label, href: '/shared' }], footer: [{ label: 'Article ' + label, href: '/posts/shared-article' }, { label: 'Contact ' + label, href: '/contact' }] })
+  }
+  assert.equal((await requestNav('unknown.example.invalid')).status, 404)
+  console.log('PASS W09 native tenant navigation, symmetric access, reference and URL validation, published-only public projection')
   await payload.delete({ ...postScope(editorA), id: pubPostA.id })
   assert.equal((await payload.find(searchScope(editorA))).totalDocs, 0)
   assert.equal((await payload.find(searchScope(editorB))).totalDocs, 1)
   assert.equal((await requestPost('a.example.invalid', 'shared-article')).status, 404)
+  assert.deepEqual((await (await requestNav('a.example.invalid')).json()).footer, [{ label: 'Contact A', href: '/contact' }])
   console.log('PASS W08 published Article route and tenant-specific source deletion/index cleanup')
 } finally {
   await payload.destroy()

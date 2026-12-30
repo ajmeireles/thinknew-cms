@@ -1,5 +1,6 @@
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
 import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
+import { tenantNavigation } from './navigation'
 import { readTenantPage } from './publicPages'
 import { enforceHeroPageLinks } from './heroPageLinks'
 import { enforceCategoryRelations, enforcePostRelations } from './contentReferences'
@@ -82,6 +83,7 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
       return { ...collection, access: { ...collection.access, ...restricted } }
     }),
     tenants,
+    tenantNavigation(signedIn),
   ]
   config.globals = config.globals?.map((global) => ({
     ...global,
@@ -91,7 +93,7 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
     config.jobs = { ...config.jobs, access: { ...config.jobs.access, run: platform } }
   }
   return multiTenantPlugin({
-    collections: { pages: {}, posts: {}, categories: {}, search: {} },
+    collections: { pages: {}, posts: {}, categories: {}, search: {}, 'tenant-navigation': { isGlobal: true } },
     cleanupAfterTenantDelete: false,
     userHasAccessToAllTenants: isPlatform,
   })(config)

@@ -1,4 +1,5 @@
 import type { Access, Payload, Where } from 'payload'
+import { safeNavigationPath } from './navigationPath'
 
 // Server-owned capability; request parameters cannot manufacture this symbol.
 const publicRead = Symbol('trusted published page delivery')
@@ -15,10 +16,10 @@ export const readTenantPage: Access = ({ req }) => {
   return constraint
 }
 
-export async function publishedContentForHost(payload: Payload, host: string | null, slug: string, collection: 'pages' | 'posts') {
+async function resolveSyntheticTenant(payload: Payload, host: string | null) {
   // Synthetic host allowlist only. Real ingress/host ownership is a separate gate.
   const name = host ? hosts.get(host.toLowerCase()) : undefined
-  if (!name || !slug || slug.length > 200) return null
+  if (!name) return null
 
   // Narrow, server-owned lookup. Do not expose tenant records or caller-supplied tenant IDs.
   const tenants = await payload.find({
@@ -30,7 +31,20 @@ export async function publishedContentForHost(payload: Payload, host: string | n
     select: { name: true },
   })
   if (tenants.docs.length !== 1) return null
-  const tenant = tenants.docs[0].id
+  return tenants.docs[0].id
+}
+
+export const readTenantNavigation: Access = ({ req }) => {
+  if (req.user?.collection === 'users') return true
+  const tenant = req.context?.publicPageTenant
+  if (req.context?.publicPageCapability !== publicRead || typeof tenant !== 'number') return false
+  return { tenant: { equals: tenant } }
+}
+
+export async function publishedContentForHost(payload: Payload, host: string | null, slug: string, collection: 'pages' | 'posts') {
+  if (!slug || slug.length > 200) return null
+  const tenant = await resolveSyntheticTenant(payload, host)
+  if (tenant === null) return null
   const result = await payload.find({
     collection,
     overrideAccess: false,
@@ -50,3 +64,47 @@ export async function publishedContentForHost(payload: Payload, host: string | n
 
 export const publishedPageForHost = (payload: Payload, host: string | null, slug: string) =>
   publishedContentForHost(payload, host, slug, 'pages')
+
+export async function navigationForHost(payload: Payload, host: string | null) {
+  const tenant = await resolveSyntheticTenant(payload, host)
+  if (tenant === null) return null
+  const context = { publicPageCapability: publicRead, publicPageTenant: tenant }
+  const result = await payload.find({
+    collection: 'tenant-navigation',
+    overrideAccess: false,
+    context,
+    depth: 0,
+    limit: 2,
+    where: { tenant: { equals: tenant } },
+  })
+  if (result.docs.length !== 1) return null
+  const nav = result.docs[0]
+  const project = async (rows: typeof nav.headerItems) => {
+    const links: { label: string; href: string }[] = []
+    for (const { link } of rows ?? []) {
+      if (!link.label) continue
+      if (link.type === 'custom') {
+        if (safeNavigationPath(link.url)) links.push({ label: link.label, href: link.url })
+        continue
+      }
+      const ref = link.reference
+      if (!ref || typeof ref.value !== 'number') continue
+      const content = await payload.find({
+        collection: ref.relationTo,
+        overrideAccess: false,
+        context,
+        draft: false,
+        depth: 0,
+        limit: 2,
+        select: { slug: true },
+        where: { and: [{ tenant: { equals: tenant } }, { id: { equals: ref.value } }, { _status: { equals: 'published' } }] },
+      })
+      const slug = content.docs.length === 1 ? content.docs[0].slug : null
+      if (!slug) continue
+      const href = ref.relationTo === 'posts' ? '/posts/' + encodeURIComponent(slug) : '/' + encodeURIComponent(slug)
+      links.push({ label: link.label, href })
+    }
+    return links
+  }
+  return { header: await project(nav.headerItems), footer: await project(nav.footerItems) }
+}
