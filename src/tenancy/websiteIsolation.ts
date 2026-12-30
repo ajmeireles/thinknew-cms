@@ -1,0 +1,73 @@
+import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
+import type { Access, CollectionConfig, Plugin } from 'payload'
+
+// Disposable integration candidate only. No hosted database or deployment.
+export const assertDisposableTenantDatabase = () => {
+  if (
+    process.env.CI !== 'true' ||
+    process.env.DATABASE_URL !==
+      'postgresql://tenant_ci:tenant_ci_disposable@127.0.0.1:5432/tenant_ci'
+  ) {
+    throw new Error('Disposable tenant Website CI database required')
+  }
+}
+
+const isPlatform = (user: unknown): boolean =>
+  Boolean(user && typeof user === 'object' && 'role' in user && user.role === 'platform')
+const platform: Access = ({ req }) => isPlatform(req.user)
+const signedIn: Access = ({ req }) => Boolean(req.user?.collection === 'users')
+const restricted = { create: platform, read: platform, update: platform, delete: platform, readVersions: platform, unlock: platform }
+
+const tenants: CollectionConfig = {
+  slug: 'tenants',
+  admin: { useAsTitle: 'name' },
+  access: { ...restricted, read: signedIn },
+  fields: [{ name: 'name', type: 'text', required: true }],
+}
+
+export const tenantWebsiteIsolation: Plugin = (config) => {
+  assertDisposableTenantDatabase()
+  config.collections = [
+    ...(config.collections ?? []).map((collection) => {
+      if (collection.slug === 'users') {
+        return {
+          ...collection,
+          access: { ...collection.access, ...restricted, admin: signedIn },
+          fields: [
+            ...collection.fields,
+            {
+              name: 'role',
+              type: 'select' as const,
+              options: ['platform', 'editor'],
+              defaultValue: 'editor',
+              required: true,
+              saveToJWT: true,
+              access: { create: ({ req }) => isPlatform(req.user), update: ({ req }) => isPlatform(req.user) },
+            },
+          ],
+        }
+      }
+      if (collection.slug === 'pages') {
+        return {
+          ...collection,
+          access: { ...collection.access, create: signedIn, read: signedIn, update: signedIn, delete: signedIn, readVersions: signedIn, unlock: signedIn },
+        }
+      }
+      // Defer all other Website/plugin collections until individually qualified.
+      return { ...collection, access: { ...collection.access, ...restricted } }
+    }),
+    tenants,
+  ]
+  config.globals = config.globals?.map((global) => ({
+    ...global,
+    access: { ...global.access, read: platform, update: platform, readVersions: platform },
+  }))
+  if (config.jobs) {
+    config.jobs = { ...config.jobs, access: { ...config.jobs.access, run: platform } }
+  }
+  return multiTenantPlugin({
+    collections: { pages: {} },
+    cleanupAfterTenantDelete: false,
+    userHasAccessToAllTenants: isPlatform,
+  })(config)
+}
