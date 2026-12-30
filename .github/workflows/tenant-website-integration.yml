@@ -112,7 +112,9 @@ jobs:
           # Boot the real application configuration without development schema push.
           NODE_ENV=production node --import tsx --input-type=module <<'JS'
           import assert from 'node:assert/strict'
+          import { createRequire } from 'node:module'
           import { getPayload } from 'payload'
+          globalThis.require = createRequire(import.meta.url)
           const { assertDisposableTenantDatabase } = await import('./src/tenancy/websiteIsolation.ts')
           assertDisposableTenantDatabase()
           const { getPlatformProxy } = await import('wrangler')
