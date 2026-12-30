@@ -80,6 +80,12 @@ jobs:
           "${psql_cmd[@]}" -1 -f "$RUNNER_TEMP/initial.sql"
           "${psql_cmd[@]}" -c "INSERT INTO users (email) VALUES ('legacy-admin@example.invalid');"
           "${psql_cmd[@]}" -c "INSERT INTO pages (title, slug, _status) VALUES ('Legacy page', 'legacy-page', 'published');"
+          "${psql_cmd[@]}" -1 <<'SQL'
+          INSERT INTO posts (title, slug, _status) VALUES ('Legacy article', 'legacy-article', 'published');
+          INSERT INTO categories (title, slug) VALUES ('Legacy category', 'legacy-category');
+          INSERT INTO _pages_v (parent_id, version_title, version_slug, version__status) SELECT id, 'Earlier page', slug, 'draft' FROM pages;
+          INSERT INTO _posts_v (parent_id, version_title, version_slug, version__status) SELECT id, 'Earlier article', slug, 'draft' FROM posts;
+          SQL
           pg_dump -h 127.0.0.1 -U tenant_ci -d tenant_ci --format=custom --file="$RUNNER_TEMP/legacy.dump"
           "${psql_cmd[@]}" -1 -f "$RUNNER_TEMP/candidate.sql"
           "${psql_cmd[@]}" -c "SELECT role, count(*) FROM users GROUP BY role;"
@@ -89,7 +95,14 @@ jobs:
           INSERT INTO tenants (name) VALUES ('Synthetic legacy tenant');
           UPDATE users SET role='platform' WHERE email='legacy-admin@example.invalid';
           UPDATE pages SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE posts SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE categories SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE _pages_v v SET version_tenant_id=p.tenant_id FROM pages p WHERE v.parent_id=p.id;
+          UPDATE _posts_v v SET version_tenant_id=p.tenant_id FROM posts p WHERE v.parent_id=p.id;
           DO $legacy$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM _pages_v v JOIN pages p ON p.id=v.parent_id WHERE v.version_tenant_id=p.tenant_id AND v.version_title='Earlier page') THEN RAISE EXCEPTION 'Page history missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM _posts_v v JOIN posts p ON p.id=v.parent_id WHERE v.version_tenant_id=p.tenant_id AND v.version_title='Earlier article') THEN RAISE EXCEPTION 'Article history missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM categories c JOIN tenants t ON t.id=c.tenant_id WHERE c.slug='legacy-category' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Category ownership missing'; END IF;
             IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid' AND role='platform') THEN RAISE EXCEPTION 'Administrator role not preserved'; END IF;
             IF NOT EXISTS (SELECT 1 FROM pages p JOIN tenants t ON t.id=p.tenant_id WHERE p.slug='legacy-page' AND p.title='Legacy page' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Legacy page ownership missing'; END IF;
           END $legacy$;
@@ -100,6 +113,11 @@ jobs:
           "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF to_regclass('public.tenants') IS NOT NULL THEN RAISE EXCEPTION 'New tenant schema survived rollback'; END IF; END \$\$;"
           "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid') THEN RAISE EXCEPTION 'Legacy user missing after restore'; END IF; END \$\$;"
           "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pages WHERE slug='legacy-page' AND title='Legacy page') THEN RAISE EXCEPTION 'Legacy page missing after restore'; END IF; END \$\$;"
+          "${psql_cmd[@]}" -1 <<'SQL'
+          DO $restore$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM _pages_v WHERE version_title='Earlier page') OR NOT EXISTS (SELECT 1 FROM _posts_v WHERE version_title='Earlier article') OR NOT EXISTS (SELECT 1 FROM categories WHERE slug='legacy-category') THEN RAISE EXCEPTION 'Legacy history or category missing after restore'; END IF;
+          END $restore$;
+          SQL
           # Reset disposable schema for the existing fresh-schema integration suite.
           "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
           rm -f "$RUNNER_TEMP/legacy.dump" "$RUNNER_TEMP/initial.sql" "$RUNNER_TEMP/candidate.sql"
