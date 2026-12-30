@@ -112,15 +112,28 @@ jobs:
           # Boot the real application configuration without development schema push.
           NODE_ENV=production node --import tsx --input-type=module <<'JS'
           import assert from 'node:assert/strict'
-          import { createRequire } from 'node:module'
           import { getPayload } from 'payload'
-          globalThis.require = createRequire(import.meta.url)
           const { assertDisposableTenantDatabase } = await import('./src/tenancy/websiteIsolation.ts')
           assertDisposableTenantDatabase()
-          const { getPlatformProxy } = await import('wrangler')
-          const runtime = await getPlatformProxy({ configPath: 'scripts/wrangler.tenant-ci.jsonc', persist: false, remoteBindings: false })
           const { setDisposableR2Bucket } = await import('./src/tenancy/disposableR2.ts')
-          setDisposableR2Bucket(runtime.env.R2)
+          const objects = new Map()
+          const disposableTestBucket = {
+            async put(key, value, options = {}) {
+              const bytes = typeof value === 'string' ? Buffer.from(value) : Buffer.from(value)
+              objects.set(key, { bytes, httpMetadata: options.httpMetadata })
+            },
+            async get(key) {
+              const item = objects.get(key)
+              if (!item) return null
+              return {
+                arrayBuffer: async () => item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength),
+                text: async () => item.bytes.toString(),
+                httpMetadata: item.httpMetadata,
+              }
+            },
+            async head(key) { return objects.has(key) ? {} : null },
+          }
+          setDisposableR2Bucket(disposableTestBucket)
           const { default: config } = await import('./src/payload.config.ts')
           const payload = await getPayload({ config })
           try {
@@ -143,7 +156,7 @@ jobs:
             assert.equal(media.totalDocs, 1)
             const doc = media.docs[0]
             assert.ok(doc.prefix.startsWith('tenant-media/' + doc.tenant + '/'))
-            const bucket = runtime.env.R2
+            const bucket = disposableTestBucket
             await bucket.put('legacy.txt', 'legacy bytes', { httpMetadata: { contentType: 'text/plain' } })
             const source = await bucket.get('legacy.txt')
             const key = doc.prefix + '/' + doc.filename
@@ -155,7 +168,7 @@ jobs:
             assert.equal(await (await bucket.get(key)).text(), 'legacy bytes')
             console.log('PASS synthetic legacy R2 copy, original retention and metadata update')
             console.log('PASS migrated database application readback and version ownership')
-          } finally { await payload.destroy(); await runtime.dispose() }
+          } finally { await payload.destroy() }
           JS
           # Restore into a clean disposable schema; old dumps cannot remove new dependencies.
           "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
