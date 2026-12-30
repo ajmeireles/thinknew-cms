@@ -107,7 +107,7 @@ try {
   // W05: a real hero reference must target the document tenant, not simply the caller's memberships.
   const link = target => ({ type: 'none', links: [{ link: { type: 'reference', label: 'Related page', reference: { relationTo: 'pages', value: target.id } } }] })
   const dual = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'dual@example.invalid', password: passwordFor('dual@example.invalid'), role: 'editor', tenants: [{ tenant: a.id }, { tenant: b.id }] } })
-  const invalidLink = error => error?.status === 400 && String(error?.message).includes('Hero reference must target a page in the same tenant')
+  const invalidLink = error => error?.status === 400 && String(error?.message).includes('Content reference must target a document in the same tenant')
   for (const [editor, own, target, foreign] of [[editorA, pageA, publishedA, publishedB], [editorB, pageB, publishedB, publishedA]]) {
     const result = await payload.update({ ...scope(editor), id: own.id, draft: true, data: { hero: link(target) } })
     assert.equal(result.hero.links[0].link.reference.value, target.id)
@@ -403,6 +403,81 @@ try {
   }
   assert.equal((await runtime.env.R2.list()).objects.length, 2)
   console.log('PASS W11 real PNG handling, scoped Page hero/SEO/block and Post hero/SEO/Lexical image references, search ownership, historical deletion protection')
+
+  // W12: qualify stored Website content references and native version restoration.
+  const targetA = await createPost(editorA, a, 'Reference target A', 'reference-target', categoryA, false)
+  const targetB = await createPost(editorB, b, 'Reference target B', 'reference-target', categoryB, false)
+  const ref = (relationTo, target) => ({ relationTo, value: target.id })
+  const linkField = (relationTo, target) => ({ type: 'reference', label: 'Related content', reference: ref(relationTo, target) })
+  const lexicalLink = (fields, type = 'link') => ({
+    root: { ...richText.root, children: [{
+      ...richText.root.children[0], children: [{
+        type, version: 3, id: '64c000000000000000000002', direction: null, format: '', indent: 0,
+        fields, children: richText.root.children[0].children,
+      }],
+    }] },
+  })
+  const internalLink = (relationTo, target) => lexicalLink({ linkType: 'internal', newTab: false, doc: ref(relationTo, target) })
+  const cta = field => ({ blockType: 'cta', links: [{ link: field }], richText })
+  const column = field => ({ blockType: 'content', columns: [{ size: 'full', enableLink: true, link: field, richText }] })
+  const archive = (post, category) => ({ blockType: 'archive', populateBy: 'selection', relationTo: 'posts', selectedDocs: [ref('posts', post)], categories: [category.id], introContent: richText })
+  const unsafeURL = e => e?.status === 400 && String(e.message).includes('same-site path')
+  for (const [editor, tenant, other, ownPage, foreignPage, ownPost, foreignPost, ownCat, foreignCat] of [
+    [editorA, a, editorB, publishedA, publishedB, targetA, targetB, categoryA, categoryB],
+    [editorB, b, editorA, publishedB, publishedA, targetB, targetA, categoryB, categoryA],
+  ]) {
+    const pageData = {
+      title: 'Reference snapshot', slug: 'reference-page', generateSlug: false, tenant: tenant.id, _status: 'published',
+      hero: { type: 'none', links: [{ link: linkField('posts', ownPost) }], richText: internalLink('pages', ownPage) },
+      layout: [cta(linkField('pages', ownPage)), column(linkField('posts', ownPost)), archive(ownPost, ownCat)],
+    }
+    const postData = {
+      title: 'Reference snapshot', slug: 'reference-post', generateSlug: false, tenant: tenant.id, _status: 'published',
+      content: internalLink('pages', ownPage), categories: [ownCat.id],
+    }
+    const page = await payload.create({ ...scope(editor), data: pageData, draft: false })
+    const post = await payload.create({ ...postScope(editor), data: postData, draft: false })
+    assert.equal(page.hero.links[0].link.reference.value, ownPost.id)
+    assert.equal(page.layout[0].links[0].link.reference.value, ownPage.id)
+    assert.equal(page.layout[1].columns[0].link.reference.value, ownPost.id)
+    assert.equal(page.layout[2].selectedDocs[0].value, ownPost.id)
+    assert.equal(post.content.root.children[0].children[0].fields.doc.value, ownPage.id)
+    const pageNegatives = [
+      { hero: { links: [{ link: linkField('posts', foreignPost) }] } },
+      { hero: { richText: internalLink('pages', foreignPage) } },
+      { layout: [cta(linkField('pages', foreignPage))] },
+      { layout: [column(linkField('posts', foreignPost))] },
+      { layout: [{ ...column(linkField('pages', foreignPage)), columns: [{ size: 'full', enableLink: false, link: linkField('pages', foreignPage) }] }] },
+      { layout: [archive(foreignPost, ownCat)] },
+      { layout: [archive(ownPost, foreignCat)] },
+      { layout: [{ ...cta(linkField('pages', ownPage)), richText: internalLink('posts', foreignPost) }] },
+    ]
+    for (const caller of [editor, dual, admin]) {
+      for (const data of pageNegatives) await assert.rejects(payload.update({ ...scope(caller), id: page.id, draft: true, data }), invalidLink)
+      await assert.rejects(payload.update({ ...postScope(caller), id: post.id, draft: true, data: { content: internalLink('posts', foreignPost) } }), invalidLink)
+      await assert.rejects(payload.update({ ...scope(caller), id: page.id, draft: true, data: { layout: [{ blockType: 'formBlock' }] } }), e => e?.status === 400 && String(e.message).includes('Form blocks are not tenant-qualified'))
+    }
+    await assert.rejects(payload.update({ ...scope(editor), id: page.id, draft: true, data: { layout: [cta({ type: 'custom', url: '//other.example.invalid', label: 'Unsafe' })] } }), unsafeURL)
+    await assert.rejects(payload.update({ ...postScope(editor), id: post.id, draft: true, data: { content: lexicalLink({ linkType: 'custom', newTab: false, url: 'https://other.example.invalid' }) } }), unsafeURL)
+    await assert.rejects(payload.create({ ...scope(editor), draft: false, data: { ...pageData, slug: 'forbidden-reference', layout: [archive(foreignPost, ownCat)] } }), invalidLink)
+    await assert.rejects(payload.create({ ...postScope(editor), draft: false, data: { ...postData, slug: 'forbidden-reference', content: internalLink('pages', foreignPage) } }), invalidLink)
+    // Local restoreVersion in Payload 3.97 restores the selected published snapshot.
+    for (const [collection, doc, callerScope] of [['pages', page, scope], ['posts', post, postScope]]) {
+      const versions = await payload.findVersions({ ...callerScope(editor), where: { parent: { equals: doc.id } } })
+      const version = versions.docs.find(v => v.version.title === 'Reference snapshot' && v.version._status === 'published')
+      assert.ok(version, collection + ' published restore snapshot missing')
+      await payload.update({ ...callerScope(editor), id: doc.id, draft: false, data: { title: 'Changed snapshot' } })
+      await assert.rejects(payload.restoreVersion({ ...callerScope(other), id: version.id, context: { disableRevalidate: true } }), denied)
+      const restored = await payload.restoreVersion({ ...callerScope(editor), id: version.id, context: { disableRevalidate: true } })
+      assert.equal(restored.title, 'Reference snapshot')
+      assert.equal(restored.tenant, tenant.id)
+      const persisted = await payload.findByID({ ...callerScope(editor), id: doc.id, draft: false })
+      assert.equal(persisted.title, 'Reference snapshot')
+      if (collection === 'pages') assert.equal(persisted.hero.links[0].link.reference.value, ownPost.id)
+      else assert.equal(persisted.content.root.children[0].children[0].fields.doc.value, ownPage.id)
+    }
+  }
+  console.log('PASS W12 scoped hero/CTA/column/Lexical/Archive references, form and custom URL rejection, published version restore isolation')
 } finally {
   try { await payload.destroy() } finally { await runtime.dispose() }
 }

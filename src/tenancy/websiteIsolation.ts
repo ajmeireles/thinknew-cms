@@ -3,7 +3,6 @@ import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
 import { enforceMediaOwnership, protectReferencedImageLifecycle, readTenantMedia, restrictMediaOperation } from './mediaIsolation'
 import { tenantNavigation } from './navigation'
 import { readTenantPage } from './publicPages'
-import { enforceHeroPageLinks } from './heroPageLinks'
 import { enforceCategoryRelations, enforcePageMedia, enforcePostRelations } from './contentReferences'
 
 // Disposable integration candidate only. No hosted database or deployment.
@@ -56,7 +55,7 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
         return {
           ...collection,
           access: { ...collection.access, create: signedIn, read: readTenantPage, update: signedIn, delete: signedIn, readVersions: signedIn, unlock: signedIn },
-          hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceHeroPageLinks, enforcePageMedia] },
+          hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforcePageMedia] },
         }
       }
       if (collection.slug === 'posts') {
