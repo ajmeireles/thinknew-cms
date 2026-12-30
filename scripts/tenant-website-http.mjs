@@ -33,9 +33,18 @@ for (const item of fixtures) {
     noStore(res)
     contains(res, title + item.label)
     contains(res, body + item.label)
+    if (path === '/http-shared') {
+      contains(res, 'CTA body ' + item.label)
+      contains(res, 'Article link ' + item.label)
+      contains(res, 'CTA article ' + item.label)
+      contains(res, 'href="/posts/http-article"')
+    } else {
+      absent(res, 'CTA body ' + item.label)
+    }
     contains(res, 'Home ' + item.label)
     absent(res, title + other.label)
     absent(res, body + other.label)
+    absent(res, 'CTA body ' + other.label)
     absent(res, 'Home ' + other.label)
   }
   const nav = await request('/api/tenant-navigation', { host, forged })
