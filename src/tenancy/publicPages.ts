@@ -1,6 +1,7 @@
 import type { Access, Payload, Where } from 'payload'
 import { safeNavigationPath } from './navigationPath'
 import { safeRedirectPath } from './redirectIsolation'
+import { isPlainRichText } from './plainRichText'
 
 // Server-owned capability; request parameters cannot manufacture this symbol.
 const publicRead = Symbol('trusted published page delivery')
@@ -142,4 +143,25 @@ export async function redirectForHost(payload: Payload, host: string | null, fro
   if (!slug) return null
   const target = ref.relationTo === 'posts' ? '/posts/' + slug : '/' + slug
   return safeRedirectPath(target) && target !== from ? target : null
+}
+
+/** Server-only, tightly projected Website body. Never use global cache or draft cookies. */
+export async function publishedWebsiteForHost(payload: Payload, host: string | null, slug: string, collection: 'pages' | 'posts') {
+  if (!slug || slug.length > 200) return null
+  const tenant = await resolveSyntheticTenant(payload, host)
+  if (tenant === null) return null
+  const context = { publicPageCapability: publicRead, publicPageTenant: tenant }
+  const where: Where = { and: [{ tenant: { equals: tenant } }, { slug: { equals: slug } }, { _status: { equals: 'published' } }] }
+  if (collection === 'pages') {
+    const result = await payload.find({ collection, overrideAccess: false, context, draft: false, depth: 0, limit: 2, where, select: { title: true, slug: true, hero: true, layout: true } })
+    if (result.docs.length !== 1) return null
+    const page = result.docs[0]
+    const body = [page.hero?.richText, ...(page.layout ?? []).flatMap(block =>
+      block.blockType === 'content' ? (block.columns ?? []).map(column => column.richText) : [])]
+    return { title: page.title, body: body.filter(isPlainRichText) }
+  }
+  const result = await payload.find({ collection, overrideAccess: false, context, draft: false, depth: 0, limit: 2, where, select: { title: true, slug: true, content: true } })
+  if (result.docs.length !== 1) return null
+  const post = result.docs[0]
+  return { title: post.title, body: [post.content].filter(isPlainRichText) }
 }

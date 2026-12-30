@@ -553,6 +553,26 @@ try {
   assert.equal((await payload.find({ collection: 'forms', ...asUser(admin) })).totalDocs, 0)
   assert.equal((await payload.find({ collection: 'form-submissions', ...asUser(admin) })).totalDocs, 0)
   console.log('PASS W13 tenant redirect CRUD, scoped source uniqueness, published host-bound 307, stale target denial, native public/editor form and submission denial')
+
+  // Fixtures for the separate real Next HTTP process. Never emit synthetic passwords.
+  if (process.env.TENANT_HTTP_FIXTURE) {
+    const { writeFile } = await import('node:fs/promises')
+    const bodyFor = label => ({ root: { ...richText.root, children: [{ ...richText.root.children[0], children: [{ ...richText.root.children[0].children[0], text: label }] }] } })
+    const httpDocs = []
+    for (const [editor, tenant, category, label] of [[editorA, a, categoryA, 'A'], [editorB, b, categoryB, 'B']]) {
+      const page = await payload.create({ ...scope(editor), draft: false, data: {
+        title: 'HTTP page ' + label, slug: 'http-shared', generateSlug: false, tenant: tenant.id, _status: 'published',
+        hero: { type: 'none' }, layout: [{ blockType: 'content', columns: [{ size: 'full', richText: bodyFor('HTTP body ' + label) }] }],
+      } })
+      const article = await payload.create({ ...postScope(editor), draft: false, data: {
+        title: 'HTTP article ' + label, slug: 'http-article', generateSlug: false, tenant: tenant.id, _status: 'published', content: bodyFor('HTTP article body ' + label), categories: [category.id],
+      } })
+      await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
+      await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
+      httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })
+    }
+    await writeFile(process.env.TENANT_HTTP_FIXTURE, JSON.stringify(httpDocs), { flag: 'wx', mode: 0o600 })
+  }
 } finally {
   try { await payload.destroy() } finally { await runtime.dispose() }
 }
