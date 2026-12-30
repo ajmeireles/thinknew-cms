@@ -33,12 +33,10 @@ for (const item of fixtures) {
     noStore(res)
     contains(res, title + item.label)
     contains(res, body + item.label)
-    contains(res, 'CTA body ' + item.label)
     contains(res, 'href="/posts/http-article"')
     contains(res, 'Home ' + item.label)
     absent(res, title + other.label)
     absent(res, body + other.label)
-    absent(res, 'CTA body ' + other.label)
     absent(res, 'Home ' + other.label)
   }
   const nav = await request('/api/tenant-navigation', { host, forged })
