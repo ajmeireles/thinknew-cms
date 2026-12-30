@@ -14,7 +14,7 @@ export async function seedTestUser(): Promise<void> {
   const payload = await getPayload({ config })
   const user = await payload.create({
     collection: 'users',
-    data: testUser,
+    data: { ...testUser, role: 'editor' },
     overrideAccess: true,
   })
   createdUserID = user.id
