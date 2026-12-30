@@ -567,6 +567,12 @@ try {
       const article = await payload.create({ ...postScope(editor), draft: false, data: {
         title: 'HTTP article ' + label, slug: 'http-article', generateSlug: false, tenant: tenant.id, _status: 'published', content: bodyFor('HTTP article body ' + label), categories: [category.id],
       } })
+      await payload.update({ ...scope(editor), id: page.id, draft: false, data: {
+        layout: [
+          { blockType: 'content', columns: [{ size: 'full', richText: bodyFor('HTTP body ' + label), enableLink: true, link: { type: 'reference', label: 'Article link ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
+          { blockType: 'cta', richText: bodyFor('CTA body ' + label), links: [{ link: { type: 'reference', label: 'CTA article ' + label, reference: { relationTo: 'posts', value: article.id } } }] },
+        ],
+      } })
       await createPage(editor, tenant, 'http-draft-' + label.toLowerCase())
       await makeRedirect(editor, tenant, '/http-old', redirectRef(label === 'A' ? 'pages' : 'posts', label === 'A' ? page : article))
       httpDocs.push({ label, email: editor.email, password: passwords.get(editor.email), page: page.id, article: article.id })
