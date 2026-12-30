@@ -1,5 +1,6 @@
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
 import type { AccessArgs, CollectionConfig, Plugin } from 'payload'
+import { enforceMediaOwnership, readTenantMedia, restrictMediaOperation } from './mediaIsolation'
 import { tenantNavigation } from './navigation'
 import { readTenantPage } from './publicPages'
 import { enforceHeroPageLinks } from './heroPageLinks'
@@ -72,6 +73,17 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
           hooks: { ...collection.hooks, beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceCategoryRelations] },
         }
       }
+      if (collection.slug === 'media') {
+        return {
+          ...collection,
+          access: { ...collection.access, create: signedIn, read: readTenantMedia, update: signedIn, delete: signedIn },
+          hooks: {
+            ...collection.hooks,
+            beforeOperation: [restrictMediaOperation, ...(collection.hooks?.beforeOperation ?? [])],
+            beforeValidate: [...(collection.hooks?.beforeValidate ?? []), enforceMediaOwnership],
+          },
+        }
+      }
       if (collection.slug === 'search') {
         return {
           ...collection,
@@ -85,6 +97,14 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
     tenants,
     tenantNavigation(signedIn),
   ]
+  // The generated folders collection is installed after plugins. Keep it platform-only.
+  config.folders = {
+    ...(config.folders || {}),
+    collectionOverrides: [
+      ...(config.folders ? config.folders.collectionOverrides ?? [] : []),
+      ({ collection }) => ({ ...collection, access: { ...collection.access, ...restricted } }),
+    ],
+  }
   config.globals = config.globals?.map((global) => ({
     ...global,
     access: { ...global.access, read: platform, update: platform, readVersions: platform },
@@ -93,7 +113,7 @@ export const tenantWebsiteIsolation: Plugin = (config) => {
     config.jobs = { ...config.jobs, access: { ...config.jobs.access, run: platform } }
   }
   return multiTenantPlugin({
-    collections: { pages: {}, posts: {}, categories: {}, search: {}, 'tenant-navigation': { isGlobal: true } },
+    collections: { pages: {}, posts: {}, categories: {}, media: {}, search: {}, 'tenant-navigation': { isGlobal: true } },
     cleanupAfterTenantDelete: false,
     userHasAccessToAllTenants: isPlatform,
   })(config)

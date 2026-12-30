@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 const { assertDisposableTenantDatabase } = await import('../src/tenancy/websiteIsolation.ts')
 assertDisposableTenantDatabase()
+const { getPlatformProxy } = await import('wrangler')
+const runtime = await getPlatformProxy({ configPath: 'scripts/wrangler.tenant-ci.jsonc', persist: false, remoteBindings: false })
+const { setDisposableR2Bucket } = await import('../src/tenancy/disposableR2.ts')
+setDisposableR2Bucket(runtime.env.R2)
 const { default: config } = await import('../src/payload.config.ts')
 const payload = await getPayload({ config })
 const denied = error => [403, 404].includes(error?.status)
@@ -11,14 +15,20 @@ try {
   const createTenant = name => payload.create({ collection: 'tenants', overrideAccess: true, data: { name } })
   const a = await createTenant('Synthetic A')
   const b = await createTenant('Synthetic B')
+  const passwords = new Map()
+  const passwordFor = email => {
+    const password = randomBytes(32).toString('hex')
+    passwords.set(email, password)
+    return password
+  }
   const createEditor = (email, tenant) => payload.create({
     collection: 'users', overrideAccess: true,
-    data: { email, password: randomBytes(32).toString('hex'), role: 'editor', tenants: tenant ? [{ tenant: tenant.id }] : [] },
+    data: { email, password: passwordFor(email), role: 'editor', tenants: tenant ? [{ tenant: tenant.id }] : [] },
   })
   const editorA = await createEditor('a@example.invalid', a)
   const editorB = await createEditor('b@example.invalid', b)
   const unassigned = await createEditor('unassigned@example.invalid', null)
-  const admin = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'platform@example.invalid', password: randomBytes(32).toString('hex'), role: 'platform' } })
+  const admin = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'platform@example.invalid', password: passwordFor('platform@example.invalid'), role: 'platform' } })
   const asUser = user => ({ user: { ...user, collection: 'users' }, overrideAccess: false })
   const scope = user => ({ ...asUser(user), collection: 'pages', context, depth: 0 })
   const createPage = (caller, tenant, slug) => payload.create({
@@ -51,7 +61,7 @@ try {
   await assert.rejects(payload.find({ ...scope(unassigned), draft: true }), denied)
   await assert.rejects(payload.find({ collection: 'pages', overrideAccess: false, draft: true }), denied)
   console.log('PASS W02 explicit platform access; anonymous and unassigned access denied')
-  for (const collection of ['media', 'redirects', 'forms', 'form-submissions']) {
+  for (const collection of ['payload-folders', 'redirects', 'forms', 'form-submissions']) {
     assert.ok(payload.collections[collection], 'Expected Website collection: ' + collection)
     await assert.rejects(payload.find({ collection, ...asUser(editorA) }), denied)
   }
@@ -96,7 +106,7 @@ try {
 
   // W05: a real hero reference must target the document tenant, not simply the caller's memberships.
   const link = target => ({ type: 'none', links: [{ link: { type: 'reference', label: 'Related page', reference: { relationTo: 'pages', value: target.id } } }] })
-  const dual = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'dual@example.invalid', password: randomBytes(32).toString('hex'), role: 'editor', tenants: [{ tenant: a.id }, { tenant: b.id }] } })
+  const dual = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'dual@example.invalid', password: passwordFor('dual@example.invalid'), role: 'editor', tenants: [{ tenant: a.id }, { tenant: b.id }] } })
   const invalidLink = error => error?.status === 400 && String(error?.message).includes('Hero reference must target a page in the same tenant')
   for (const [editor, own, target, foreign] of [[editorA, pageA, publishedA, publishedB], [editorB, pageB, publishedB, publishedA]]) {
     const result = await payload.update({ ...scope(editor), id: own.id, draft: true, data: { hero: link(target) } })
@@ -234,6 +244,75 @@ try {
   assert.equal((await requestPost('a.example.invalid', 'shared-article')).status, 404)
   assert.deepEqual((await (await requestNav('a.example.invalid')).json()).footer, [{ label: 'Contact A', href: '/contact' }])
   console.log('PASS W08 published Article route and tenant-specific source deletion/index cleanup')
+
+  // W10: actual R2 adapter over isolated local workerd storage and native authenticated REST file endpoint.
+  const mediaScope = user => ({ ...asUser(user), collection: 'media', context, depth: 0 })
+  const file = value => ({ data: Buffer.from(value), name: 'shared.txt', mimetype: 'text/plain', size: Buffer.byteLength(value) })
+  const upload = (user, tenant, value, extra = {}) => payload.create({ ...mediaScope(user), file: file(value), data: { tenant: tenant.id, alt: value, ...extra } })
+  const objectKey = doc => doc.prefix + '/' + doc.filename
+  const ma = await upload(editorA, a, 'Synthetic media A')
+  const mb = await upload(editorB, b, 'Synthetic media B')
+  assert.notEqual(ma.prefix, mb.prefix)
+  assert.ok(ma.prefix.startsWith('tenant-media/' + a.id + '/'))
+  assert.ok(mb.prefix.startsWith('tenant-media/' + b.id + '/'))
+  assert.equal((await runtime.env.R2.list()).objects.length, 2)
+  assert.equal(await (await runtime.env.R2.get(objectKey(ma))).text(), 'Synthetic media A')
+  assert.equal(await (await runtime.env.R2.get(objectKey(mb))).text(), 'Synthetic media B')
+  const tokens = new Map()
+  for (const user of [editorA, editorB, unassigned, dual, admin]) {
+    const result = await payload.login({ collection: 'users', data: { email: user.email, password: passwords.get(user.email) } })
+    assert.ok(result.token)
+    tokens.set(user.id, result.token)
+  }
+  const fileRequest = (user, doc, prefix = doc.prefix) => {
+    const url = new URL('/api/media/file/' + encodeURIComponent(doc.filename), 'http://127.0.0.1:3000')
+    if (prefix !== null) url.searchParams.set('prefix', prefix)
+    return handleEndpoints({ config, request: new Request(url, { headers: user ? { Authorization: 'JWT ' + tokens.get(user.id) } : {} }) })
+  }
+  const rejectedResponse = res => assert.ok([403, 404].includes(res.status), 'Unexpected denied response status ' + res.status)
+  for (const [editor, tenant, own, foreignTenant, foreign, bytes] of [[editorA, a, ma, b, mb, 'Synthetic media A'], [editorB, b, mb, a, ma, 'Synthetic media B']]) {
+    assert.deepEqual((await payload.find(mediaScope(editor))).docs.map(doc => doc.id), [own.id])
+    await assert.rejects(payload.findByID({ ...mediaScope(editor), id: foreign.id }), denied)
+    await assert.rejects(payload.update({ ...mediaScope(editor), id: foreign.id, data: { alt: 'Forbidden' } }), denied)
+    await assert.rejects(payload.delete({ ...mediaScope(editor), id: foreign.id }), denied)
+    await assert.rejects(upload(editor, foreignTenant, 'Forbidden'))
+    await assert.rejects(upload(editor, tenant, 'Forbidden', { prefix: foreign.prefix }), e => e?.status === 400)
+    // Core strips generated identity. Deliberately submit conflicting coordinates to a metadata-only update.
+    await payload.update({ ...mediaScope(editor), id: own.id, data: { alt: 'Updated', prefix: foreign.prefix, _objectKey: 'forged', filename: foreign.filename, url: foreign.url } })
+    const after = await payload.findByID({ ...mediaScope(editor), id: own.id })
+    assert.equal(after.prefix, own.prefix)
+    assert.equal(after.filename, own.filename)
+    assert.ok(!after._objectKey)
+    assert.equal(after.alt, 'Updated')
+    for (const caller of [editor, dual, admin]) {
+      await assert.rejects(payload.update({ ...mediaScope(caller), id: own.id, data: { tenant: foreignTenant.id } }), e => e?.status === 400)
+      await assert.rejects(payload.update({ ...mediaScope(caller), id: own.id, file: file('Forbidden replacement'), data: { alt: 'Forbidden' } }), e => e?.status === 400)
+    }
+    for (const caller of [editor, dual, admin]) {
+      const ownRes = await fileRequest(caller, own)
+      assert.equal(ownRes.status, 200)
+      assert.equal(ownRes.headers.get('cache-control'), 'private, no-store')
+      assert.equal(await ownRes.text(), bytes)
+    }
+    rejectedResponse(await fileRequest(editor, foreign))
+    rejectedResponse(await fileRequest(editor, own, foreign.prefix))
+    rejectedResponse(await fileRequest(editor, own, null))
+    rejectedResponse(await fileRequest(unassigned, own))
+    rejectedResponse(await fileRequest(null, own))
+    rejectedResponse(await fileRequest(admin, own, null))
+  }
+  await assert.rejects(payload.find(mediaScope(unassigned)), denied)
+  await assert.rejects(payload.find({ collection: 'media', overrideAccess: false }), denied)
+  await assert.rejects(payload.create({ ...mediaScope(editorA), data: { tenant: a.id, alt: 'No file' } }), e => e?.status === 400)
+  await assert.rejects(payload.create({ ...mediaScope(editorA), duplicateFromID: ma.id, data: { tenant: a.id } }), e => e?.status === 400)
+  assert.equal((await runtime.env.R2.list()).objects.length, 2)
+  await payload.delete({ ...mediaScope(editorA), id: ma.id })
+  assert.equal(await runtime.env.R2.get(objectKey(ma)), null)
+  rejectedResponse(await fileRequest(editorA, ma))
+  assert.equal(await (await fileRequest(editorB, mb)).text(), 'Synthetic media B')
+  await payload.delete({ ...mediaScope(editorB), id: mb.id })
+  assert.equal((await runtime.env.R2.list()).objects.length, 0)
+  console.log('PASS W10 private media ownership, real local R2 byte delivery and lifecycle, authenticated native endpoint, cross-tenant negatives')
 } finally {
-  await payload.destroy()
+  try { await payload.destroy() } finally { await runtime.dispose() }
 }
