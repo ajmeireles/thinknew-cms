@@ -15,7 +15,7 @@ export const readTenantPage: Access = ({ req }) => {
   return constraint
 }
 
-export async function publishedPageForHost(payload: Payload, host: string | null, slug: string) {
+export async function publishedContentForHost(payload: Payload, host: string | null, slug: string, collection: 'pages' | 'posts') {
   // Synthetic host allowlist only. Real ingress/host ownership is a separate gate.
   const name = host ? hosts.get(host.toLowerCase()) : undefined
   if (!name || !slug || slug.length > 200) return null
@@ -32,7 +32,7 @@ export async function publishedPageForHost(payload: Payload, host: string | null
   if (tenants.docs.length !== 1) return null
   const tenant = tenants.docs[0].id
   const result = await payload.find({
-    collection: 'pages',
+    collection,
     overrideAccess: false,
     context: { publicPageCapability: publicRead, publicPageTenant: tenant },
     draft: false,
@@ -47,3 +47,6 @@ export async function publishedPageForHost(payload: Payload, host: string | null
   const page = result.docs[0]
   return { title: page.title, slug: page.slug }
 }
+
+export const publishedPageForHost = (payload: Payload, host: string | null, slug: string) =>
+  publishedContentForHost(payload, host, slug, 'pages')
