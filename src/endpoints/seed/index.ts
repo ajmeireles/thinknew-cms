@@ -131,6 +131,7 @@ export const seed = async ({
       collection: 'users',
       data: {
         name: 'Demo Author',
+        role: 'editor',
         email: 'demo-author@example.com',
         password: randomBytes(32).toString('hex'),
       },
