@@ -59,6 +59,55 @@ try {
     await assert.rejects(payload.findGlobal({ slug, ...asUser(editorA) }), denied)
   }
   console.log('PASS W03 deferred Website collections and globals denied to tenant editor')
+
+  // W04: qualify the actual Pages slug index and the public route handler.
+  const publish = (editor, tenant, title, slug) => payload.create({
+    ...scope(editor), draft: false,
+    data: {
+      title, slug, generateSlug: false, tenant: tenant.id, _status: 'published',
+      hero: { type: 'none' }, layout: [{ blockType: 'content', columns: [{ size: 'full' }] }],
+    },
+  })
+  const publishedA = await publish(editorA, a, 'Public A', 'shared')
+  const publishedB = await publish(editorB, b, 'Public B', 'shared')
+  assert.equal(publishedA.slug, 'shared')
+  assert.equal(publishedB.slug, 'shared')
+  await assert.rejects(publish(editorA, a, 'Duplicate A', 'shared'))
+  await assert.rejects(publish(editorB, b, 'Duplicate B', 'shared'))
+  const { GET } = await import('../src/app/(frontend)/api/tenant-pages/[slug]/route.ts')
+  const request = (host, slug, extraHeaders = {}) => GET(
+    new Request('http://127.0.0.1/api/tenant-pages/' + slug + '?tenant=spoof&draft=true', {
+      headers: { ...(host ? { host } : {}), ...extraHeaders },
+    }),
+    { params: Promise.resolve({ slug }) },
+  )
+  for (const [host, expected, otherHost] of [['a.example.invalid', 'Public A', 'b.example.invalid'], ['b.example.invalid', 'Public B', 'a.example.invalid']]) {
+    const response = await request(host, 'shared', { 'x-forwarded-host': otherHost })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(await response.json(), { title: expected, slug: 'shared' })
+  }
+  for (const [host, slug] of [[null, 'shared'], ['unknown.example.invalid', 'shared'], ['a.example.invalid', 'synthetic-a'], ['b.example.invalid', 'synthetic-b'], ['a.example.invalid', 'missing']]) {
+    assert.equal((await request(host, slug)).status, 404)
+  }
+  await assert.rejects(payload.find({ collection: 'pages', overrideAccess: false, context: { publicPageCapability: 'trusted published page delivery', publicPageTenant: a.id } }), denied)
+  await assert.rejects(payload.findVersions({ collection: 'pages', overrideAccess: false }), denied)
+  console.log('PASS W04 same slug across tenants, duplicate denial, published-only host-bound route and no cache sharing')
+
+  // W05: a real hero reference must target the document tenant, not simply the caller's memberships.
+  const link = target => ({ type: 'none', links: [{ link: { type: 'reference', label: 'Related page', reference: { relationTo: 'pages', value: target.id } } }] })
+  const dual = await payload.create({ collection: 'users', overrideAccess: true, data: { email: 'dual@example.invalid', password: randomBytes(32).toString('hex'), role: 'editor', tenants: [{ tenant: a.id }, { tenant: b.id }] } })
+  const invalidLink = error => error?.status === 400 && String(error?.message).includes('Hero reference must target a page in the same tenant')
+  for (const [editor, own, target, foreign] of [[editorA, pageA, publishedA, publishedB], [editorB, pageB, publishedB, publishedA]]) {
+    const result = await payload.update({ ...scope(editor), id: own.id, draft: true, data: { hero: link(target) } })
+    assert.equal(result.hero.links[0].link.reference.value, target.id)
+    for (const caller of [editor, dual, admin]) {
+      await assert.rejects(payload.update({ ...scope(caller), id: own.id, draft: true, data: { hero: link(foreign) } }), invalidLink)
+    }
+    const unchanged = await payload.findByID({ ...scope(editor), id: own.id, draft: true })
+    assert.equal(unchanged.hero.links[0].link.reference.value, target.id)
+  }
+  console.log('PASS W05 symmetric actual hero reference isolation including dual membership and platform caller')
 } finally {
   await payload.destroy()
 }
