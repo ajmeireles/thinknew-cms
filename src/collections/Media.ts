@@ -17,6 +17,8 @@ const dirname = path.dirname(filename)
 export const Media: CollectionConfig = {
   slug: 'media',
   folders: true,
+  disableDuplicate: true,
+  disableBulkEdit: true,
   access: {
     create: authenticated,
     delete: authenticated,
@@ -42,6 +44,11 @@ export const Media: CollectionConfig = {
   upload: {
     // Upload to the public/media directory in Next.js making them publicly accessible even outside of Payload
     staticDir: path.resolve(dirname, '../../public/media'),
+    pasteURL: false,
+    modifyResponseHeaders: ({ headers }) => {
+      headers.set('Cache-Control', 'private, no-store')
+      return headers
+    },
     crop: false,
     focalPoint: false,
   },

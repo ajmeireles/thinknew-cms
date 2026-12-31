@@ -1,0 +1,209 @@
+name: Website tenant integration
+on:
+  push:
+    branches: [test/tenant-website-integration]
+    paths: ['src/**', 'scripts/tenant-website-qualification.mjs', 'scripts/tenant-website-http.mjs', 'scripts/tenant-website-browser.mjs', 'scripts/wrangler.tenant-ci.jsonc', 'package.json', 'pnpm-lock.yaml', '.github/workflows/tenant-website-integration.yml']
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tenant_ci
+          POSTGRES_PASSWORD: tenant_ci_disposable
+          POSTGRES_DB: tenant_ci
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U tenant_ci -d tenant_ci" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CI: 'true'
+      DATABASE_URL: postgresql://tenant_ci:tenant_ci_disposable@127.0.0.1:5432/tenant_ci
+      PAYLOAD_SECRET: ci-only-disposable-tenant-website-secret
+      PREVIEW_SECRET: ci-only-disposable-preview-secret
+      NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3000
+      THINKNEW_ALLOW_DEMO_SEED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install committed dependencies
+        run: |
+          npm install --global pnpm@11.28.6
+          pnpm install --frozen-lockfile
+          sha256sum package.json pnpm-lock.yaml
+      - name: Check disposable guard
+        run: |
+          DATABASE_URL=postgresql://not-disposable.invalid node --import tsx --input-type=module -e 'import assert from "node:assert/strict"; import {assertDisposableTenantDatabase} from "./src/tenancy/websiteIsolation.ts"; assert.throws(assertDisposableTenantDatabase, /Disposable tenant Website CI database required/)'
+      - name: Generate types and check source
+        run: |
+          pnpm run generate:types
+          git diff --exit-code -- src/payload-types.ts
+          pnpm exec eslint src/tenancy/ src/payload.config.ts src/collections/Pages/index.ts src/collections/Posts/index.ts src/collections/Categories.ts src/collections/Media.ts src/search/beforeSync.ts src/plugins/index.ts 'src/app/(frontend)/api/tenant-pages/[slug]/route.ts' 'src/app/(frontend)/api/tenant-posts/[slug]/route.ts' 'src/app/(frontend)/api/tenant-navigation/route.ts' 'src/app/(frontend)/api/tenant-redirect/route.ts' 'src/components/TenantWebsite/index.tsx' 'src/app/(frontend)/[slug]/page.tsx' 'src/app/(frontend)/posts/[slug]/page.tsx' 'src/app/(frontend)/layout.tsx' src/proxy.ts --max-warnings=0
+          pnpm exec tsc --noEmit
+      - name: Generate isolated migration candidate
+        run: |
+          test "$DATABASE_URL" = 'postgresql://tenant_ci:tenant_ci_disposable@127.0.0.1:5432/tenant_ci'
+          CI=true NODE_ENV=production pnpm run payload migrate:create tenant_website_candidate
+          git status --short -- src/migrations
+          git diff -- src/migrations/index.ts
+          for file in src/migrations/*tenant_website_candidate.ts; do
+            test -f "$file"
+            sha256sum "$file"
+            cat "$file"
+          done
+          # Apply only to the exact disposable service. Preserve a pre-upgrade snapshot.
+          export PGPASSWORD=tenant_ci_disposable
+          psql_cmd=(psql -h 127.0.0.1 -U tenant_ci -d tenant_ci -v ON_ERROR_STOP=1)
+          initial=$(find src/migrations -name '*initial_cloudflare.ts' -print -quit)
+          candidate=$(find src/migrations -name '*tenant_website_candidate.ts' -print -quit)
+          test -n "$initial" && test -n "$candidate"
+          # Execute the generated SQL directly to isolate structural compatibility from application startup.
+          node --input-type=module - "$initial" "$candidate" "$RUNNER_TEMP" <<'JS'
+          import fs from 'node:fs'
+          const [initial, candidate, dir] = process.argv.slice(2)
+          for (const [file, name] of [[initial, 'initial'], [candidate, 'candidate']]) {
+            const source = fs.readFileSync(file, 'utf8').split('export async function down')[0]
+            const matches = [...source.matchAll(/db\.execute\(sql`([\s\S]*?)`\)/g)]
+            if (!matches.length) throw Error('No migration SQL: ' + name)
+            fs.writeFileSync(dir + '/' + name + '.sql', matches.map(m => m[1]).join('\n'))
+          }
+          JS
+          "${psql_cmd[@]}" -1 -f "$RUNNER_TEMP/initial.sql"
+          "${psql_cmd[@]}" -c "INSERT INTO users (email) VALUES ('legacy-admin@example.invalid');"
+          "${psql_cmd[@]}" -c "INSERT INTO pages (title, slug, _status) VALUES ('Legacy page', 'legacy-page', 'published');"
+          "${psql_cmd[@]}" -1 <<'SQL'
+          INSERT INTO media (alt, filename, mime_type, filesize) VALUES ('Legacy attachment', 'legacy.txt', 'text/plain', 12);
+          INSERT INTO posts (title, slug, _status) VALUES ('Legacy article', 'legacy-article', 'published');
+          INSERT INTO categories (title, slug) VALUES ('Legacy category', 'legacy-category');
+          INSERT INTO _pages_v (parent_id, version_title, version_slug, version__status) SELECT id, 'Earlier page', slug, 'draft' FROM pages;
+          INSERT INTO _posts_v (parent_id, version_title, version_slug, version__status) SELECT id, 'Earlier article', slug, 'draft' FROM posts;
+          SQL
+          pg_dump -h 127.0.0.1 -U tenant_ci -d tenant_ci --format=custom --file="$RUNNER_TEMP/legacy.dump"
+          "${psql_cmd[@]}" -1 -f "$RUNNER_TEMP/candidate.sql"
+          "${psql_cmd[@]}" -c "SELECT role, count(*) FROM users GROUP BY role;"
+          "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid' AND role='editor') THEN RAISE EXCEPTION 'Legacy default role not observed'; END IF; END \$\$;"
+          # Explicit synthetic ownership mapping; never infer real administrator identities.
+          "${psql_cmd[@]}" -1 <<'SQL'
+          INSERT INTO tenants (name) VALUES ('Synthetic legacy tenant');
+          UPDATE users SET role='platform' WHERE email='legacy-admin@example.invalid';
+          UPDATE pages SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE media SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant'), prefix='tenant-media/' || (SELECT id FROM tenants WHERE name='Synthetic legacy tenant') || '/12345678-1234-4234-8234-123456789abc' WHERE filename='legacy.txt';
+          UPDATE posts SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE categories SET tenant_id=(SELECT id FROM tenants WHERE name='Synthetic legacy tenant');
+          UPDATE _pages_v v SET version_tenant_id=p.tenant_id FROM pages p WHERE v.parent_id=p.id;
+          UPDATE _posts_v v SET version_tenant_id=p.tenant_id FROM posts p WHERE v.parent_id=p.id;
+          DO $legacy$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM _pages_v v JOIN pages p ON p.id=v.parent_id WHERE v.version_tenant_id=p.tenant_id AND v.version_title='Earlier page') THEN RAISE EXCEPTION 'Page history missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM _posts_v v JOIN posts p ON p.id=v.parent_id WHERE v.version_tenant_id=p.tenant_id AND v.version_title='Earlier article') THEN RAISE EXCEPTION 'Article history missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM categories c JOIN tenants t ON t.id=c.tenant_id WHERE c.slug='legacy-category' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Category ownership missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid' AND role='platform') THEN RAISE EXCEPTION 'Administrator role not preserved'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pages p JOIN tenants t ON t.id=p.tenant_id WHERE p.slug='legacy-page' AND p.title='Legacy page' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Legacy page ownership missing'; END IF;
+          END $legacy$;
+          SQL
+          TENANT_BACKFILL_NAME='Synthetic legacy tenant' TENANT_BACKFILL_ADMIN_EMAIL='legacy-admin@example.invalid' node scripts/tenant-backfill-qualification.mjs --disposable
+          # Boot the real application configuration without development schema push.
+          NODE_ENV=production node --import tsx --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { getPayload } from 'payload'
+          const { assertDisposableTenantDatabase } = await import('./src/tenancy/websiteIsolation.ts')
+          assertDisposableTenantDatabase()
+          const { setDisposableR2Bucket } = await import('./src/tenancy/disposableR2.ts')
+          const objects = new Map()
+          const disposableTestBucket = {
+            async put(key, value, options = {}) {
+              const bytes = typeof value === 'string' ? Buffer.from(value) : Buffer.from(value)
+              objects.set(key, { bytes, httpMetadata: options.httpMetadata })
+            },
+            async get(key) {
+              const item = objects.get(key)
+              if (!item) return null
+              return {
+                arrayBuffer: async () => item.bytes.buffer.slice(item.bytes.byteOffset, item.bytes.byteOffset + item.bytes.byteLength),
+                text: async () => item.bytes.toString(),
+                httpMetadata: item.httpMetadata,
+              }
+            },
+            async head(key) { return objects.has(key) ? {} : null },
+          }
+          setDisposableR2Bucket(disposableTestBucket)
+          const { default: config } = await import('./src/payload.config.ts')
+          const payload = await getPayload({ config })
+          try {
+            const users = await payload.find({ collection: 'users', overrideAccess: true, depth: 0, where: { email: { equals: 'legacy-admin@example.invalid' } } })
+            assert.equal(users.totalDocs, 1)
+            assert.equal(users.docs[0].role, 'platform')
+            const caller = { user: { ...users.docs[0], collection: 'users' }, overrideAccess: false, depth: 0 }
+            for (const [collection, slug, title] of [['pages', 'legacy-page', 'Legacy page'], ['posts', 'legacy-article', 'Legacy article'], ['categories', 'legacy-category', 'Legacy category']]) {
+              const result = await payload.find({ ...caller, collection, where: { slug: { equals: slug } } })
+              assert.equal(result.totalDocs, 1)
+              assert.equal(result.docs[0].title, title)
+              assert.ok(result.docs[0].tenant)
+              if (collection !== 'categories') {
+                const versions = await payload.findVersions({ ...caller, collection, where: { parent: { equals: result.docs[0].id } } })
+                assert.equal(versions.totalDocs, 1)
+                assert.equal(versions.docs[0].version.tenant, result.docs[0].tenant)
+              }
+            }
+            const media = await payload.find({ ...caller, collection: 'media', where: { filename: { equals: 'legacy.txt' } } })
+            assert.equal(media.totalDocs, 1)
+            const doc = media.docs[0]
+            assert.ok(doc.prefix.startsWith('tenant-media/' + doc.tenant + '/'))
+            const bucket = disposableTestBucket
+            await bucket.put('legacy.txt', 'legacy bytes', { httpMetadata: { contentType: 'text/plain' } })
+            const source = await bucket.get('legacy.txt')
+            const key = doc.prefix + '/' + doc.filename
+            assert.equal(await bucket.head(key), null)
+            await bucket.put(key, await source.arrayBuffer(), { httpMetadata: source.httpMetadata })
+            assert.equal(await (await bucket.get(key)).text(), 'legacy bytes')
+            assert.equal(await (await bucket.get('legacy.txt')).text(), 'legacy bytes')
+            await payload.update({ ...caller, collection: 'media', id: doc.id, data: { alt: 'Migrated attachment' } })
+            assert.equal(await (await bucket.get(key)).text(), 'legacy bytes')
+            console.log('PASS synthetic legacy R2 copy, original retention and metadata update')
+            console.log('PASS migrated database application readback and version ownership')
+          } finally { await payload.destroy() }
+          JS
+          # Restore into a clean disposable schema; old dumps cannot remove new dependencies.
+          "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          pg_restore -h 127.0.0.1 -U tenant_ci -d tenant_ci --exit-on-error "$RUNNER_TEMP/legacy.dump"
+          "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF to_regclass('public.tenants') IS NOT NULL THEN RAISE EXCEPTION 'New tenant schema survived rollback'; END IF; END \$\$;"
+          "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM users WHERE email='legacy-admin@example.invalid') THEN RAISE EXCEPTION 'Legacy user missing after restore'; END IF; END \$\$;"
+          "${psql_cmd[@]}" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pages WHERE slug='legacy-page' AND title='Legacy page') THEN RAISE EXCEPTION 'Legacy page missing after restore'; END IF; END \$\$;"
+          "${psql_cmd[@]}" -1 <<'SQL'
+          DO $restore$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM _pages_v WHERE version_title='Earlier page') OR NOT EXISTS (SELECT 1 FROM _posts_v WHERE version_title='Earlier article') OR NOT EXISTS (SELECT 1 FROM categories WHERE slug='legacy-category') THEN RAISE EXCEPTION 'Legacy history or category missing after restore'; END IF;
+          END $restore$;
+          SQL
+          # Reset disposable schema for the existing fresh-schema integration suite.
+          "${psql_cmd[@]}" -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          rm -f "$RUNNER_TEMP/legacy.dump" "$RUNNER_TEMP/initial.sql" "$RUNNER_TEMP/candidate.sql"
+          git restore -- src/migrations/index.ts
+          rm -f src/migrations/*tenant_website_candidate.ts src/migrations/*tenant_website_candidate.json
+      - name: Qualify actual Website configuration
+        run: |
+          echo "TENANT_HTTP_FIXTURE=$RUNNER_TEMP/tenant-http-fixture.json" >> "$GITHUB_ENV"
+          TENANT_HTTP_FIXTURE="$RUNNER_TEMP/tenant-http-fixture.json" NODE_ENV=development node --import tsx scripts/tenant-website-qualification.mjs
+      - name: Install pinned Chromium headless shell
+        run: pnpm exec playwright install --only-shell chromium
+      - name: Qualify running Website and native Admin over HTTP and browser
+        run: |
+          pnpm run generate:importmap
+          git diff --exit-code -- 'src/app/(payload)/admin/importMap.js'
+          pnpm exec next dev --webpack --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/tenant-next.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -f "$TENANT_HTTP_FIXTURE"' EXIT
+          for i in $(seq 1 60); do
+            if (echo > /dev/tcp/127.0.0.1/3000) 2>/dev/null; then break; fi
+            sleep 2
+          done
+          node scripts/tenant-website-http.mjs || { tail -n 100 "$RUNNER_TEMP/tenant-next.log"; exit 1; }
+          node scripts/tenant-website-browser.mjs || { tail -n 100 "$RUNNER_TEMP/tenant-next.log"; exit 1; }
+          sha256sum 'src/app/(payload)/admin/importMap.js'
