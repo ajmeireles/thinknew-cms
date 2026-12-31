@@ -109,6 +109,7 @@ jobs:
             IF NOT EXISTS (SELECT 1 FROM pages p JOIN tenants t ON t.id=p.tenant_id WHERE p.slug='legacy-page' AND p.title='Legacy page' AND t.name='Synthetic legacy tenant') THEN RAISE EXCEPTION 'Legacy page ownership missing'; END IF;
           END $legacy$;
           SQL
+          TENANT_BACKFILL_NAME='Synthetic legacy tenant' TENANT_BACKFILL_ADMIN_EMAIL='legacy-admin@example.invalid' node scripts/tenant-backfill-qualification.mjs --disposable
           # Boot the real application configuration without development schema push.
           NODE_ENV=production node --import tsx --input-type=module <<'JS'
           import assert from 'node:assert/strict'
