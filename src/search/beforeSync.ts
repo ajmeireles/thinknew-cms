@@ -1,14 +1,14 @@
 import { BeforeSync, DocToSync } from '@payloadcms/plugin-search/types'
+import { APIError } from 'payload'
 
-export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searchDoc }) => {
-  const {
-    doc: { relationTo: collection },
-  } = searchDoc
-
-  const { slug, id, categories, title, meta } = originalDoc
+export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searchDoc, collectionSlug }) => {
+  const { slug, id, categories, title, meta, tenant } = originalDoc
+  const tenantID = typeof tenant === 'object' ? tenant?.id : tenant
+  if (typeof tenantID !== 'number') throw new APIError('Search source tenant required', 400)
 
   const modifiedDoc: DocToSync = {
     ...searchDoc,
+    tenant: tenantID,
     slug,
     meta: {
       ...meta,
@@ -26,25 +26,22 @@ export const beforeSyncWithSearch: BeforeSync = async ({ req, originalDoc, searc
         continue
       }
 
-      if (typeof category === 'object') {
-        populatedCategories.push(category)
-        continue
-      }
-
-      const doc = await req.payload.findByID({
+      const categoryID = typeof category === 'object' ? category.id : category
+      const { docs: [doc] } = await req.payload.find({
         collection: 'categories',
-        id: category,
-        disableErrors: true,
+        overrideAccess: false,
+        where: { and: [{ id: { equals: categoryID } }, { tenant: { equals: tenantID } }] },
         depth: 0,
+        limit: 1,
         select: { title: true },
         req,
       })
 
-      if (doc !== null) {
+      if (doc) {
         populatedCategories.push(doc)
       } else {
         console.error(
-          `Failed. Category not found when syncing collection '${collection}' with id: '${id}' to search.`,
+          `Failed. Category not found when syncing collection '${collectionSlug}' with id: '${id}' to search.`,
         )
       }
     }
