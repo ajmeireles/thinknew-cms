@@ -1,7 +1,6 @@
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import pg from 'pg'
 import { r2Storage } from '@payloadcms/storage-r2'
-import { getCloudflareContext } from '@opennextjs/cloudflare'
 import path from 'path'
 import { buildConfig, PayloadRequest } from 'payload'
 import { fileURLToPath } from 'url'
@@ -14,6 +13,8 @@ import { Users } from './collections/Users'
 import { Footer } from './Footer/config'
 import { Header } from './Header/config'
 import { plugins } from './plugins'
+import { tenantWebsiteIsolation } from './tenancy/websiteIsolation'
+import { disposableR2Bucket } from './tenancy/disposableR2'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { getServerSideURL } from './utilities/getURL'
 
@@ -82,20 +83,10 @@ export default buildConfig({
   plugins: [
     ...plugins,
     r2Storage({
-      // Resolve the request's R2 binding lazily, not at module initialization.
-      bucket: new Proxy({} as Parameters<typeof r2Storage>[0]['bucket'], {
-        get(_target, key) {
-          return async (...args: unknown[]) => {
-            const { env } = await getCloudflareContext({ async: true })
-            const bucket = (env as unknown as {
-              R2: Record<PropertyKey, (...args: unknown[]) => unknown>
-            }).R2
-            return bucket[key](...args)
-          }
-        },
-      }),
-      collections: { media: true },
+      bucket: disposableR2Bucket,
+      collections: { media: { prefix: 'tenant-media' } },
     }),
+    tenantWebsiteIsolation,
   ],
   secret: process.env.PAYLOAD_SECRET,
   typescript: {

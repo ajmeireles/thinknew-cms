@@ -23,6 +23,7 @@ import {
 
 export const Pages: CollectionConfig<'pages'> = {
   slug: 'pages',
+  indexes: [{ fields: ['tenant', 'slug'], unique: true }],
   access: {
     create: authenticated,
     delete: authenticated,
@@ -117,7 +118,7 @@ export const Pages: CollectionConfig<'pages'> = {
         position: 'sidebar',
       },
     },
-    slugField(),
+    slugField({ disableUnique: true }),
   ],
   hooks: {
     afterChange: [revalidatePage],

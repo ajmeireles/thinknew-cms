@@ -1,5 +1,7 @@
-import PageTemplate, { generateMetadata } from './[slug]/page'
+import { TenantWebsite } from '@/components/TenantWebsite'
 
-export default PageTemplate
+export const dynamic = 'force-dynamic'
 
-export { generateMetadata }
+export default function Home() {
+  return <TenantWebsite collection="pages" slug="home" />
+}

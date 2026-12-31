@@ -5,19 +5,22 @@ import { GeistMono } from 'geist/font/mono'
 import { GeistSans } from 'geist/font/sans'
 import React from 'react'
 
-import { AdminBar } from '@/components/AdminBar'
-import { Footer } from '@/Footer/Component'
-import { Header } from '@/Header/Component'
+import config from '@payload-config'
+import { getPayload } from 'payload'
+import Link from 'next/link'
+import { navigationForHost } from '@/tenancy/publicPages'
 import { Providers } from '@/providers'
 import { InitTheme } from '@/providers/Theme/InitTheme'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
-import { draftMode } from 'next/headers'
+import { headers } from 'next/headers'
 
 import './globals.css'
 import { getServerSideURL } from '@/utilities/getURL'
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { isEnabled } = await draftMode()
+  const host = (await headers()).get('host')
+  const payload = await getPayload({ config })
+  const nav = await navigationForHost(payload, host)
 
   return (
     <html className={cn(GeistSans.variable, GeistMono.variable)} lang="en" suppressHydrationWarning>
@@ -28,15 +31,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <Providers>
-          <AdminBar
-            adminBarProps={{
-              preview: isEnabled,
-            }}
-          />
-
-          <Header />
+          <header className="container py-6">
+            <nav aria-label="Header" className="flex gap-4">
+              {nav?.header.map((link, index) => <Link key={index} href={link.href}>{link.label}</Link>)}
+            </nav>
+          </header>
           {children}
-          <Footer />
+          <footer className="container py-8">
+            <nav aria-label="Footer" className="flex gap-4">
+              {nav?.footer.map((link, index) => <Link key={index} href={link.href}>{link.label}</Link>)}
+            </nav>
+          </footer>
         </Providers>
       </body>
     </html>

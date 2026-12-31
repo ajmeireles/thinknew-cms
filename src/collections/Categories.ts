@@ -6,6 +6,7 @@ import { slugField } from 'payload'
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
+  indexes: [{ fields: ['tenant', 'slug'], unique: true }],
   access: {
     create: authenticated,
     delete: authenticated,
@@ -23,6 +24,7 @@ export const Categories: CollectionConfig = {
     },
     slugField({
       position: undefined,
+      disableUnique: true,
     }),
   ],
 }
