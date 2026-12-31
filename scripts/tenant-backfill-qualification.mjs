@@ -49,8 +49,8 @@ try {
   for (const row of media.rows) {
     if (row.tenant_id !== null && row.tenant_id !== tenantId) throw new Error('Existing media ownership conflict')
     const prefix = 'tenant-media/' + tenantId + '/' + stableObjectId(row.id)
-    if (row.prefix && row.prefix !== prefix) throw new Error('Existing media prefix conflict for ' + row.id)
-    await client.query('UPDATE media SET tenant_id = $1, prefix = $2 WHERE id = $3', [tenantId, prefix, row.id])
+    if (row.prefix && !row.prefix.startsWith('tenant-media/' + tenantId + '/')) throw new Error('Existing media prefix conflict for ' + row.id)
+    await client.query('UPDATE media SET tenant_id = $1, prefix = $2 WHERE id = $3', [tenantId, row.prefix || prefix, row.id])
   }
 
   await client.query("UPDATE users SET role = 'platform' WHERE id = $1", [adminId])
